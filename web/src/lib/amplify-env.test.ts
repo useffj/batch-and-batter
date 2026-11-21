@@ -312,3 +312,30 @@ it('packages the Product write capability only for the approved shared profile',
   ).toBe(1);
   expect(run({ ...enabled, AWS_BRANCH: 'main' }).status).toBe(1);
 });
+
+it('enables shared photography only with the complete restricted writable profile', () => {
+  const base = {
+    ...sharedProfile,
+    STOREFRONT_API_BASE_URL: 'https://storefront.invalid',
+    STOREFRONT_CURRENCY: 'USD',
+    ADMIN_SHARED_PRODUCT_WRITES_ENABLED: 'true',
+    ADMIN_SHARED_PRODUCT_MEDIA_ENABLED: 'true',
+  };
+  const result = run(base);
+  expect(result.status).toBe(0);
+  expect(readFileSync(result.path, 'utf8')).toContain(
+    'ADMIN_SHARED_PRODUCT_MEDIA_ENABLED=true\n',
+  );
+  for (const change of [
+    { ADMIN_SHARED_PRODUCT_WRITES_ENABLED: undefined },
+    { ADMIN_API_BASE_URL: sharedProfile.ADMIN_MEDIA_API_BASE_URL },
+    { ADMIN_SHARED_PRODUCT_MEDIA_ENABLED: 'yes' },
+  ]) {
+    const invalid = run({ ...base, ...change });
+    expect(invalid.status).toBe(1);
+    expect(() => readFileSync(invalid.path)).toThrow();
+  }
+  expect(
+    run({ ...storefront, ADMIN_SHARED_PRODUCT_MEDIA_ENABLED: 'true' }).status,
+  ).toBe(1);
+});

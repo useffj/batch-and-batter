@@ -10,7 +10,11 @@ import {
   type PreviewTransfer,
 } from '../../lib/admin/gallery-upload';
 import './gallery.css';
-import { transferImage } from '../../lib/admin/image-transfer';
+import {
+  transferImage,
+  transferSharedImage,
+} from '../../lib/admin/image-transfer';
+import type { MediaScope } from '../../lib/admin/media-contract';
 import { PrivateImage } from './private-image';
 export function ProductGallery({
   productId,
@@ -19,6 +23,7 @@ export function ProductGallery({
   transfer,
   recoveryScope,
   mediaEnabled = false,
+  scope = 'isolated',
 }: {
   productId: string;
   name: string;
@@ -26,14 +31,27 @@ export function ProductGallery({
   transfer?: PreviewTransfer;
   recoveryScope?: string;
   mediaEnabled?: boolean;
+  scope?: MediaScope;
 }) {
-  const [model] = useState(() => new GalleryModel(productId, mediaClient()));
+  const [model] = useState(
+    () =>
+      new GalleryModel(
+        productId,
+        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+      ),
+  );
   const [upload] = useState(
     () =>
       new GalleryUpload(
         productId,
-        mediaClient(fetch, mediaEnabled),
-        transfer ?? (mediaEnabled ? transferImage : undefined),
+        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+        transfer ??
+          (mediaEnabled
+            ? scope === 'shared'
+              ? transferSharedImage
+              : transferImage
+            : undefined),
+        scope,
       ),
   );
   const s = useSyncExternalStore(
@@ -47,7 +65,11 @@ export function ProductGallery({
     upload.snapshot,
   );
   const [discovery] = useState(
-    () => new ReadyDiscovery(productId, mediaClient()),
+    () =>
+      new ReadyDiscovery(
+        productId,
+        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+      ),
   );
   const ready = useSyncExternalStore(
     discovery.subscribe,
@@ -133,6 +155,7 @@ export function ProductGallery({
                   >
                     {mediaEnabled ? (
                       <PrivateImage
+                        scope={scope}
                         productId={productId}
                         mediaId={image.mediaId}
                         alt={image.alt}
@@ -295,6 +318,7 @@ export function ProductGallery({
                     >
                       {mediaEnabled ? (
                         <PrivateImage
+                          scope={scope}
                           productId={productId}
                           mediaId={a.mediaId}
                           alt="Unattached processed image"

@@ -3,7 +3,8 @@ type ProfileConfig = Partial<
   Record<
     | keyof typeof profile
     | 'STOREFRONT_API_BASE_URL'
-    | 'ADMIN_SHARED_PRODUCT_WRITES_ENABLED',
+    | 'ADMIN_SHARED_PRODUCT_WRITES_ENABLED'
+    | 'ADMIN_SHARED_PRODUCT_MEDIA_ENABLED',
     string
   >
 >;
@@ -30,5 +31,15 @@ export function isolatedMediaEnabled(c: ProfileConfig | NodeJS.ProcessEnv) {
     c.ADMIN_API_BASE_URL ===
       'https://ui8k11k343.execute-api.us-east-2.amazonaws.com' &&
     c.ADMIN_ORIGIN === 'https://admin-dev-3b23b18.d1aw7cfglvejmo.amplifyapp.com'
+  );
+}
+
+// Shared photography stays off until its separate backend acceptance is complete.
+export function sharedProductMediaEnabled(
+  c: ProfileConfig | NodeJS.ProcessEnv,
+) {
+  return (
+    sharedProductWritesEnabled(c) &&
+    c.ADMIN_SHARED_PRODUCT_MEDIA_ENABLED === 'true'
   );
 }

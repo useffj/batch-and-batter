@@ -1,5 +1,5 @@
 import { mediaRelay as relayMedia } from './server';
-import type { MediaTarget } from './media-contract';
+import type { MediaTarget, MediaScope } from './media-contract';
 import 'server-only';
 import { NextResponse } from 'next/server';
 import {
@@ -95,6 +95,7 @@ export async function mediaRelay(
   request: Request,
   target: MediaTarget,
   config: RuntimeConfig,
+  scope: MediaScope = 'isolated',
 ) {
   let key: string;
   try {
@@ -108,7 +109,13 @@ export async function mediaRelay(
       },
     );
   }
-  return relayMedia(request, target, { ...config, ADMIN_SESSION_KEY: key });
+  return relayMedia(
+    request,
+    target,
+    { ...config, ADMIN_SESSION_KEY: key },
+    fetch,
+    scope,
+  );
 }
 
 export async function weeklyDropRelay(
@@ -296,14 +303,22 @@ export async function imageRelay(
   productId: string,
   mediaId: string,
   config: RuntimeConfig,
+  scope: MediaScope = 'isolated',
 ) {
   try {
     const key = await loadSessionKey(config);
     const { mediaImageRelay } = await import('./server');
-    return mediaImageRelay(request, productId, mediaId, {
-      ...config,
-      ADMIN_SESSION_KEY: key,
-    });
+    return mediaImageRelay(
+      request,
+      productId,
+      mediaId,
+      {
+        ...config,
+        ADMIN_SESSION_KEY: key,
+      },
+      fetch,
+      scope,
+    );
   } catch {
     return NextResponse.json(
       { message: 'Image unavailable.' },

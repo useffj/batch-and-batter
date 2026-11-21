@@ -1,3 +1,4 @@
+import type { MediaScope } from './media-contract';
 import { ClientFailure } from './client';
 import { inspectImage, type ImageRuntime } from './media-preview';
 import { type MediaCall, mediaMessage } from './gallery-client';
@@ -17,10 +18,23 @@ type RecoveryStorage = Pick<
   'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'
 >;
 const prefix = 'bb-gallery-upload:';
-export function clearGalleryRecovery(storage: RecoveryStorage) {
+function recoveryPrefix(scope: MediaScope) {
+  return prefix + (scope === 'shared' ? 'shared:' : '');
+}
+function inScope(key: string, scope: MediaScope) {
+  return (
+    key.startsWith(recoveryPrefix(scope)) &&
+    (scope === 'shared' || !key.startsWith(recoveryPrefix('shared')))
+  );
+}
+export function clearGalleryRecovery(
+  storage: RecoveryStorage,
+  scope?: MediaScope,
+) {
   for (let i = storage.length - 1; i >= 0; i--) {
     const key = storage.key(i);
-    if (key?.startsWith(prefix)) storage.removeItem(key);
+    if (key && (scope ? inScope(key, scope) : key.startsWith(prefix)))
+      storage.removeItem(key);
   }
 }
 
@@ -32,7 +46,7 @@ type Reply = {
     expiresAt: number;
   };
 };
-// Only the isolated preview injects a transfer. Production has no binary transport.
+// Binary transfer is injected by the explicitly enabled gallery workspace.
 export type PreviewTransfer = (
   file: File,
   authorization: NonNullable<Reply['authorization']>,
@@ -52,7 +66,7 @@ export class GalleryUpload {
     return !!this.key && !this.file;
   }
   private storageKey() {
-    return prefix + this.productId;
+    return recoveryPrefix(this.mediaScope) + this.productId;
   }
   // Called after hydration. Scope is supplied by the authenticated page, never restored.
   async restore(storage: RecoveryStorage, scope: string) {
@@ -61,9 +75,9 @@ export class GalleryUpload {
     this.scope = scope;
     try {
       if (storage.length > 10000) throw new Error();
-      const contextKey = prefix + 'context';
+      const contextKey = recoveryPrefix(this.mediaScope) + 'context';
       if (storage.getItem(contextKey) !== scope) {
-        clearGalleryRecovery(storage);
+        clearGalleryRecovery(storage, this.mediaScope);
         storage.setItem(contextKey, scope);
       }
       const raw = storage.getItem(this.storageKey());
@@ -117,11 +131,14 @@ export class GalleryUpload {
   }
   private persist() {
     if (!this.storage) return; // Isolated model tests; production always initializes storage.
-    if (this.storage.getItem(prefix + 'context') !== this.scope)
+    if (
+      this.storage.getItem(recoveryPrefix(this.mediaScope) + 'context') !==
+      this.scope
+    )
       throw new Error('Session changed');
     let count = 0;
     for (let i = 0; i < this.storage.length; i++)
-      if (this.storage.key(i)?.startsWith(prefix)) count++;
+      if (inScope(this.storage.key(i) ?? '', this.mediaScope)) count++;
     if (count >= 33 && !this.storage.getItem(this.storageKey()))
       throw new Error('Recovery limit');
     this.storage.setItem(
@@ -150,6 +167,7 @@ export class GalleryUpload {
     private productId: string,
     private call: MediaCall,
     private transfer?: PreviewTransfer,
+    private mediaScope: MediaScope = 'isolated',
   ) {}
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -275,7 +293,8 @@ export class GalleryUpload {
     try {
       if (
         this.storage &&
-        this.storage.getItem(prefix + 'context') !== this.scope
+        this.storage.getItem(recoveryPrefix(this.mediaScope) + 'context') !==
+          this.scope
       ) {
         this.blockRecovery();
         return;

@@ -1,4 +1,15 @@
 import { id, record } from './contract';
+export type MediaScope = 'isolated' | 'shared';
+export function mediaBrowserPath(
+  t: MediaTarget,
+  method: string,
+  scope: MediaScope = 'isolated',
+) {
+  const path = '/api' + mediaPath(t, method);
+  return scope === 'shared'
+    ? path.replace('/api/admin/products/', '/api/admin/shared-products/')
+    : path;
+}
 export type MediaTarget = {
   productId: string;
   kind: 'manifest' | 'uploads' | 'status' | 'complete' | 'asset' | 'ready';

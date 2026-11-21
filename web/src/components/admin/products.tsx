@@ -440,7 +440,7 @@ export function Products({
             }}
           />
         )}
-        {workspace !== 'shared' &&
+        {(!shared || mediaEnabled) &&
           editing &&
           editing !== 'new' &&
           (renderMedia ? (
@@ -448,10 +448,20 @@ export function Products({
           ) : (
             <ProductGallery
               mediaEnabled={mediaEnabled}
-              key={editing.productId + ':' + expiresAt}
+              scope={shared ? 'shared' : 'isolated'}
+              key={
+                (shared ? 'shared:' : 'isolated:') +
+                editing.productId +
+                ':' +
+                expiresAt
+              }
               recoveryScope={
                 catalogScope
-                  ? (photography ? 'isolated-photography:' : '') +
+                  ? (shared
+                      ? 'shared-photography:'
+                      : photography
+                        ? 'isolated-photography:'
+                        : '') +
                     catalogScope +
                     ':' +
                     expiresAt

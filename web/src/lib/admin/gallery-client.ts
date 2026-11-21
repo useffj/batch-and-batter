@@ -1,5 +1,10 @@
 import { ClientFailure } from './client';
-import { mediaPath, mediaResponse, type MediaTarget } from './media-contract';
+import {
+  mediaBrowserPath,
+  mediaResponse,
+  type MediaTarget,
+  type MediaScope,
+} from './media-contract';
 export type GalleryImage = { mediaId: string; alt: string };
 export type Manifest = {
   version: 1;
@@ -16,9 +21,10 @@ export type MediaCall = (
 export function mediaClient(
   transport: typeof fetch = fetch,
   isolated = false,
+  scope: MediaScope = 'isolated',
 ): MediaCall {
   return async (target, method = 'GET', body, key) => {
-    const response = await transport('/api' + mediaPath(target, method), {
+    const response = await transport(mediaBrowserPath(target, method, scope), {
       method,
       credentials: 'same-origin',
       cache: 'no-store',

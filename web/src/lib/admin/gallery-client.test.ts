@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { GalleryModel, mediaClient, type MediaCall } from './gallery-client';
-import { GalleryUpload } from './gallery-upload';
+import { GalleryUpload, clearGalleryRecovery } from './gallery-upload';
 import { mediaFixture } from '../../../scripts/media-fixture';
 import { ClientFailure } from './client';
 const productId = '01K00000000000000000000001';
@@ -771,4 +771,55 @@ it('accepts isolated authorization only when the trusted page enables isolated m
       'synthetic',
     ),
   ).rejects.toThrow('Unsigned upload field');
+});
+
+it('switching between shared and isolated galleries preserves independent unfinished uploads for the same Product ID', async () => {
+  const shared = {
+      call: vi.fn(async () => {
+        throw new Error('Synthetic lost response');
+      }),
+    },
+    isolated = {
+      call: vi.fn(async () => {
+        throw new Error('Synthetic lost response');
+      }),
+    },
+    storage = recoveryStorage();
+  const sharedKey = 'bb-gallery-upload:shared:' + productId;
+  const first = new GalleryUpload(productId, shared.call, undefined, 'shared');
+  await first.restore(storage, 'shared-admin:session-one');
+  await first.select(file(), runtime);
+  await first.run();
+  const original = storage.getItem(sharedKey);
+  expect(original).not.toBeNull();
+  const separate = new GalleryUpload(productId, isolated.call);
+  await separate.restore(storage, 'isolated-admin:session-one');
+  await separate.select(file(), runtime);
+  await separate.run();
+  expect(storage.getItem(sharedKey)).toBe(original);
+  expect(storage.getItem(recoveryKey)).not.toBeNull();
+  expect(JSON.parse(storage.getItem(recoveryKey)!).key).not.toBe(
+    JSON.parse(original!).key,
+  );
+  const reloaded = new GalleryUpload(
+    productId,
+    shared.call,
+    undefined,
+    'shared',
+  );
+  await reloaded.restore(storage, 'shared-admin:session-one');
+  expect(reloaded.needsFile).toBe(true);
+  expect(storage.getItem(sharedKey)).toBe(original);
+  expect(shared.call).toHaveBeenCalledTimes(1);
+  const differentAdmin = new GalleryUpload(
+    productId,
+    shared.call,
+    undefined,
+    'shared',
+  );
+  await differentAdmin.restore(storage, 'different-admin:session-two');
+  expect(storage.getItem(sharedKey)).toBeNull();
+  expect(storage.getItem(recoveryKey)).not.toBeNull();
+  clearGalleryRecovery(storage);
+  expect(storage.length).toBe(0);
 });

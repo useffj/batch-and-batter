@@ -4,6 +4,7 @@ import {
   mediaResponse,
   mediaErrorCodes,
   type MediaTarget,
+  type MediaScope,
 } from './media-contract';
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -15,7 +16,11 @@ import {
 } from './products';
 import 'server-only';
 import shared from './shared-profile.json';
-import { sharedWorkspace, sharedProductWritesEnabled } from './media-config';
+import {
+  sharedWorkspace,
+  sharedProductWritesEnabled,
+  sharedProductMediaEnabled,
+} from './media-config';
 import {
   createCipheriv,
   createDecipheriv,
@@ -34,6 +39,7 @@ export interface AdminConfig extends Partial<
 > {
   ADMIN_CATALOG_MODE?: string;
   ADMIN_SHARED_PRODUCT_WRITES_ENABLED?: string;
+  ADMIN_SHARED_PRODUCT_MEDIA_ENABLED?: string;
   ADMIN_MEDIA_MODE?: string;
   NODE_ENV?: string;
   ADMIN_ORIGIN?: string;
@@ -787,10 +793,14 @@ async function mediaDestination(
   productId: string,
   token: string,
   fetcher: typeof fetch,
+  scope: MediaScope,
 ) {
   if (!sharedWorkspace(c)) return settings(c).api;
-  // Check ownership in the isolated Catalog before even constructing a media request.
-  const base = shared.ADMIN_MEDIA_API_BASE_URL;
+  // Resolve the exact Product ID in the selected Catalog. Never map by name or slug.
+  const base =
+    scope === 'shared'
+      ? shared.ADMIN_API_BASE_URL
+      : shared.ADMIN_MEDIA_API_BASE_URL;
   const owner = await fetcher(base + '/admin/products/' + id(productId), {
     headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
     cache: 'no-store',
@@ -813,8 +823,11 @@ export async function mediaRelay(
   target: MediaTarget,
   c: AdminConfig,
   fetcher: typeof fetch = fetch,
+  scope: MediaScope = 'isolated',
 ): Promise<NextResponse> {
   try {
+    if (scope === 'shared' && !sharedProductMediaEnabled(c))
+      throw new AdminFailure('REQUEST', 405);
     const config = settings(c),
       method = request.method;
     let path: string;
@@ -845,7 +858,7 @@ export async function mediaRelay(
       request.headers.get('cookie') ?? '',
       c,
       fetcher,
-      sharedWorkspace(c),
+      sharedWorkspace(c) && scope === 'isolated',
     );
     let input: unknown;
     if (method !== 'GET') {
@@ -863,8 +876,13 @@ export async function mediaRelay(
     if (target.kind === 'uploads' && (!key || !UUID.test(key)))
       throw new AdminFailure('REQUEST', 400);
     const response = await fetcher(
-      (await mediaDestination(c, target.productId, session.token, fetcher)) +
-        path,
+      (await mediaDestination(
+        c,
+        target.productId,
+        session.token,
+        fetcher,
+        scope,
+      )) + path,
       {
         method,
         cache: 'no-store',
@@ -901,7 +919,9 @@ export async function mediaRelay(
     const result = mediaResponse(
       await json(response, 32768),
       target,
-      c.ADMIN_MEDIA_MODE === 'isolated' || c.ADMIN_CATALOG_MODE === 'isolated',
+      scope === 'isolated' &&
+        (c.ADMIN_MEDIA_MODE === 'isolated' ||
+          c.ADMIN_CATALOG_MODE === 'isolated'),
     );
     if (session.expiresAt <= Date.now()) throw new AdminFailure('EXPIRED', 401);
     return output(result, response.status);
@@ -1556,6 +1576,7 @@ export async function mediaImageRelay(
   mediaId: string,
   c: AdminConfig,
   fetcher: typeof fetch = fetch,
+  scope: MediaScope = 'isolated',
 ) {
   const headers = {
     'Cache-Control': 'no-store, private',
@@ -1566,7 +1587,12 @@ export async function mediaImageRelay(
   };
   try {
     const { isolatedMediaEnabled } = await import('./media-config');
-    if (!isolatedMediaEnabled(c)) throw new AdminFailure('CONFIGURATION');
+    if (
+      !(scope === 'shared'
+        ? sharedProductMediaEnabled(c)
+        : isolatedMediaEnabled(c))
+    )
+      throw new AdminFailure('CONFIGURATION');
     if (
       request.method !== 'GET' ||
       new URL(request.url).search ||
@@ -1583,10 +1609,10 @@ export async function mediaImageRelay(
       request.headers.get('cookie') ?? '',
       c,
       fetcher,
-      sharedWorkspace(c),
+      sharedWorkspace(c) && scope === 'isolated',
     );
     const r = await fetcher(
-      (await mediaDestination(c, productId, session.token, fetcher)) +
+      (await mediaDestination(c, productId, session.token, fetcher, scope)) +
         path +
         '?view=image',
       {

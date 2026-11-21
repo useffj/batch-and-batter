@@ -1,7 +1,17 @@
 import type { PreviewTransfer } from './gallery-upload';
 // Authorization comes only from the validated same-origin relay. Never retain it.
-export const transferImage: PreviewTransfer = async (file, a) => {
-  const bucket = 'batch-and-batter-dev-isolated-media-302154194958-us-east-2';
+export const transferImage: PreviewTransfer = (file, authorization) =>
+  transfer(file, authorization, false);
+export const transferSharedImage: PreviewTransfer = (file, authorization) =>
+  transfer(file, authorization, true);
+async function transfer(
+  file: Parameters<PreviewTransfer>[0],
+  a: Parameters<PreviewTransfer>[1],
+  shared: boolean,
+) {
+  const bucket = shared
+    ? 'batch-and-batter-dev-product-media-302154194958-us-east-2'
+    : 'batch-and-batter-dev-isolated-media-302154194958-us-east-2';
   const digest = await crypto.subtle.digest(
     'SHA-256',
     await file.arrayBuffer(),
@@ -35,4 +45,4 @@ export const transferImage: PreviewTransfer = async (file, a) => {
   });
   if (r.status !== 204)
     throw new Error('Upload could not be confirmed. Check the same operation.');
-};
+}

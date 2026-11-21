@@ -82,6 +82,15 @@ function prepare() {
       throw new Error('Invalid nonsecret admin SSR configuration.');
     lines.push('ADMIN_SHARED_PRODUCT_WRITES_ENABLED=' + sharedWrites);
   }
+  const sharedMedia = process.env.ADMIN_SHARED_PRODUCT_MEDIA_ENABLED;
+  if (sharedMedia !== undefined) {
+    if (
+      !['true', 'false'].includes(sharedMedia) ||
+      (sharedMedia === 'true' && (!sharedRequested || sharedWrites !== 'true'))
+    )
+      throw new Error('Invalid nonsecret admin SSR configuration.');
+    lines.push('ADMIN_SHARED_PRODUCT_MEDIA_ENABLED=' + sharedMedia);
+  }
   if (sharedRequested) {
     if (
       Object.entries(shared).some(

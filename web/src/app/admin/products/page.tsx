@@ -1,6 +1,7 @@
 import {
   sharedWorkspace,
   sharedProductWritesEnabled,
+  sharedProductMediaEnabled,
   isolatedMediaEnabled,
 } from '../../../lib/admin/media-config';
 import { cookies } from 'next/headers';
@@ -37,7 +38,11 @@ export default async function AdminPage() {
       sharedWritesEnabled={sharedProductWritesEnabled(process.env)}
       expiresAt={expiresAt}
       catalogScope={catalogScope}
-      mediaEnabled={isolatedMediaEnabled(process.env)}
+      mediaEnabled={
+        sharedWorkspace(process.env)
+          ? sharedProductMediaEnabled(process.env)
+          : isolatedMediaEnabled(process.env)
+      }
     />
   );
 }
