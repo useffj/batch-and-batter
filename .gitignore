@@ -17,3 +17,8 @@ backend/dist/
 
 # Local Amplify dependency-download cache
 .npm/
+
+# Local dependency symlinks used by this independent checkout
+/web/node_modules
+/backend/node_modules
+/infra/node_modules

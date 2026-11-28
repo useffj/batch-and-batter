@@ -1,0 +1,296 @@
+// Local candidate, no AWS configuration, Lambda entrypoint, or provider calls.
+import {
+  GetCommand,
+  QueryCommand,
+  TransactWriteCommand,
+  type DynamoDBDocumentClient,
+  type TransactWriteCommandInput,
+} from '@aws-sdk/lib-dynamodb';
+import { customerSchema } from './payment-domain';
+import {
+  menuSchema,
+  capacitySchema,
+  bagSchema,
+  quote,
+  availability,
+  digest,
+  fail,
+  resolution,
+  type Menu,
+  type Capacity,
+  type Preorder,
+  type Pricing,
+  type ProviderOutcome,
+} from './preorder-domain';
+const key = (menuId: string, SK: string) => ({ PK: 'PREORDER#' + menuId, SK });
+const newRow = (TableName: string, Item: Record<string, unknown>) => ({
+  Put: { TableName, Item, ConditionExpression: 'attribute_not_exists(PK)' },
+});
+const replace = (
+  TableName: string,
+  Item: Record<string, unknown>,
+  revision: number,
+) => ({
+  Put: {
+    TableName,
+    Item,
+    ConditionExpression: '#r = :r',
+    ExpressionAttributeNames: { '#r': 'revision' },
+    ExpressionAttributeValues: { ':r': revision },
+  },
+});
+export class PreorderRepository {
+  constructor(
+    private client: DynamoDBDocumentClient,
+    private catalog: string,
+    private commerce: string,
+    private pricing: Pricing,
+    private now = Date.now,
+  ) {}
+  private async get(table: string, Key: { PK: string; SK: string }) {
+    return (
+      await this.client.send(
+        new GetCommand({ TableName: table, Key, ConsistentRead: true }),
+      )
+    ).Item;
+  }
+  async menu(id: string): Promise<Menu> {
+    const r = await this.get(this.catalog, key(id, 'MENU'));
+    if (!r) return fail('MENU_UNAVAILABLE');
+    const { PK, SK, ...v } = r;
+    return menuSchema.parse(v);
+  }
+  async capacity(id: string): Promise<Capacity> {
+    const r = await this.get(this.commerce, key(id, 'CAPACITY'));
+    if (!r) return fail('MENU_UNAVAILABLE');
+    const { PK, SK, ...v } = r;
+    return capacitySchema.parse(v);
+  }
+  async order(menuId: string, id: string): Promise<Preorder | undefined> {
+    const r = await this.get(this.commerce, key(menuId, 'ORDER#' + id));
+    if (!r) return;
+    const { PK, SK, ...v } = r;
+    return v as Preorder;
+  }
+  async create(menu: Menu, capacity: number) {
+    menu = menuSchema.parse(menu);
+    const c = capacitySchema.parse({
+      menuId: menu.menuId,
+      revision: 1,
+      limit: capacity,
+      paid: 0,
+      pending: 0,
+      retained: 0,
+      paused: false,
+    });
+    await this.write([
+      newRow(this.catalog, { ...key(menu.menuId, 'MENU'), ...menu }),
+      newRow(this.commerce, { ...key(menu.menuId, 'CAPACITY'), ...c }),
+    ]);
+  }
+  private async write(
+    items: NonNullable<TransactWriteCommandInput['TransactItems']>,
+  ) {
+    await this.client.send(new TransactWriteCommand({ TransactItems: items }));
+  }
+  private async configure(
+    menuId: string,
+    revision: number,
+    limit: number,
+    paused: boolean,
+  ) {
+    const c = await this.capacity(menuId);
+    if (c.revision !== revision) return fail('REVISION_CONFLICT');
+    const next = capacitySchema.parse({
+      ...c,
+      revision: c.revision + 1,
+      limit,
+      paused,
+    });
+    await this.write([
+      replace(
+        this.commerce,
+        { ...key(menuId, 'CAPACITY'), ...next },
+        c.revision,
+      ),
+    ]);
+    return next;
+  }
+  async setLimit(menuId: string, revision: number, limit: number) {
+    const c = await this.capacity(menuId);
+    return this.configure(menuId, revision, limit, c.paused);
+  }
+  async setPaused(menuId: string, revision: number, paused: boolean) {
+    const c = await this.capacity(menuId);
+    return this.configure(menuId, revision, c.limit, paused);
+  }
+  async begin(input: {
+    bag: unknown;
+    pickupDate: string;
+    quoteId: string;
+    customer: unknown;
+  }) {
+    const bag = bagSchema.parse(input.bag),
+      customer = customerSchema.parse(input.customer);
+    const orderId = digest([bag.menuId, bag.checkoutId]),
+      fingerprint = digest([bag, input.pickupDate, input.quoteId, customer]);
+    // A durable checkout identity is replayed before current admission or deadline checks.
+    const prior = await this.order(bag.menuId, orderId);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint)
+        return fail('IDEMPOTENCY_CONFLICT');
+      return prior;
+    }
+    const menu = await this.menu(bag.menuId),
+      c = await this.capacity(bag.menuId),
+      q = quote(menu, bag, input.pickupDate, this.pricing);
+    if (q.quoteId !== input.quoteId) return fail('QUOTE_STALE');
+    const now = this.now();
+    if (availability(menu, c, now) !== 'OPEN')
+      return fail(availability(menu, c, now));
+    if (q.quantity > c.limit - c.paid - c.pending - c.retained)
+      return fail('QUANTITY_UNAVAILABLE');
+    const order: Preorder = {
+      orderingModel: 'WEEKLY_PREORDER_V1',
+      orderId,
+      revision: 1,
+      fingerprint,
+      quote: q,
+      customer,
+      startedAt: new Date(now).toISOString(),
+      state: 'PENDING',
+    };
+    const next = capacitySchema.parse({
+      ...c,
+      revision: c.revision + 1,
+      pending: c.pending + q.quantity,
+    });
+    try {
+      await this.write([
+        {
+          ConditionCheck: {
+            TableName: this.catalog,
+            Key: key(menu.menuId, 'MENU'),
+            ConditionExpression: '#r = :r AND #s = :s',
+            ExpressionAttributeNames: { '#r': 'revision', '#s': 'status' },
+            ExpressionAttributeValues: {
+              ':r': menu.revision,
+              ':s': 'PUBLISHED',
+            },
+          },
+        },
+        replace(
+          this.commerce,
+          { ...key(menu.menuId, 'CAPACITY'), ...next },
+          c.revision,
+        ),
+        newRow(this.commerce, {
+          ...key(menu.menuId, 'ORDER#' + orderId),
+          ...order,
+        }),
+        newRow(this.commerce, {
+          ...key(menu.menuId, 'WORK#' + orderId),
+          orderId,
+          kind: 'CREATE_INTENT',
+          providerKey: 'preorder:create:' + orderId,
+          quoteId: q.quoteId,
+        }),
+      ]);
+    } catch (e) {
+      const saved = await this.order(menu.menuId, orderId);
+      if (saved) {
+        if (saved.fingerprint !== fingerprint)
+          return fail('IDEMPOTENCY_CONFLICT');
+        return saved;
+      }
+      throw e;
+    }
+    return order;
+  }
+  async bindIntent(menuId: string, orderId: string, intentId: string) {
+    if (!/^pi_[a-zA-Z0-9_]+$/.test(intentId)) return fail('INVALID_INTENT');
+    const o = await this.order(menuId, orderId);
+    if (!o) return fail('ORDER_NOT_FOUND');
+    if (o.intentId) {
+      if (o.intentId !== intentId) return fail('INTENT_ALREADY_BOUND');
+      return o;
+    }
+    const next = { ...o, intentId, revision: o.revision + 1 };
+    await this.write([
+      replace(
+        this.commerce,
+        { ...key(menuId, 'ORDER#' + orderId), ...next },
+        o.revision,
+      ),
+      newRow(this.commerce, {
+        PK: 'PREORDER_INTENT#' + intentId,
+        SK: 'OWNER',
+        orderId,
+        menuId,
+      }),
+    ]);
+    return next;
+  }
+  async reconcile(menuId: string, orderId: string, outcome: ProviderOutcome) {
+    const o = await this.order(menuId, orderId);
+    if (!o) return fail('ORDER_NOT_FOUND');
+    const c = await this.capacity(menuId);
+    const next = resolution(o, c, outcome);
+    if (next.order === o) return o;
+    await this.write([
+      replace(
+        this.commerce,
+        { ...key(menuId, 'ORDER#' + orderId), ...next.order },
+        o.revision,
+      ),
+      replace(
+        this.commerce,
+        { ...key(menuId, 'CAPACITY'), ...next.capacity },
+        c.revision,
+      ),
+      {
+        Put: {
+          TableName: this.commerce,
+          Item: {
+            ...key(menuId, 'WORK#' + orderId),
+            orderId,
+            kind:
+              next.order.state === 'REFUND_REQUIRED'
+                ? 'REFUND_REQUIRED'
+                : next.order.state === 'PAID'
+                  ? 'CONFIRMATION_PENDING'
+                  : 'RESOLVED',
+            providerEventId: outcome.eventId,
+          },
+          ConditionExpression: 'orderId = :id',
+          ExpressionAttributeValues: { ':id': orderId },
+        },
+      },
+    ]);
+    return next.order;
+  }
+  async orders(menuId: string) {
+    const rows: Preorder[] = [];
+    let start: Record<string, unknown> | undefined;
+    do {
+      const page = await this.client.send(
+        new QueryCommand({
+          TableName: this.commerce,
+          ConsistentRead: true,
+          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :sk)',
+          ExpressionAttributeValues: {
+            ':pk': 'PREORDER#' + menuId,
+            ':sk': 'ORDER#',
+          },
+          ExclusiveStartKey: start,
+        }),
+      );
+      for (const r of page.Items ?? []) {
+        const { PK, SK, ...o } = r;
+        rows.push(o as Preorder);
+      }
+      start = page.LastEvaluatedKey;
+    } while (start);
+    return rows;
+  }
+}

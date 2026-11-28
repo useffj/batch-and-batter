@@ -1,12 +1,16 @@
 # Batch & Batter Cookie Co.
 
-Batch & Batter is a local weekly cookie-drop ecommerce project. The customer-facing wordmark is **Batch & Batter**, with **Cookie Co.** as its descriptor.
+Batch & Batter is a weekly, prepaid, made-to-order cookie bakery. The customer-facing wordmark is **Batch & Batter**, with **COOKIE CO.** as its descriptor.
 
-## Current status
+## Governing requirements — November 28, 2026
 
-Phases 0–3B are complete, and the development AWS stack is deployed in us-east-2. Phase 4A adds the catalog data layer and read-only Drop APIs locally, pending review and deployment approval. The web page remains the minimal name, descriptor, and “Coming Soon.” Final branding and later commerce workflows are deferred.
+[Approved Weekly Preorder MVP](docs/APPROVED_WEEKLY_PREORDER_MVP.md) is the authoritative business specification. It supersedes the inventory-based PRD, technical specification, implementation plan and Drop roadmap wherever they conflict. Historical documents and deployed code remain recovery evidence, not the intended new ordering model.
 
-Approved PRD v1.1, Technical Specification v1.1, and Implementation Plan v1.0 are in `docs/` and remain unchanged. See [the Phase 3A guide](docs/PHASE_3_AWS_INFRASTRUCTURE.md) for services, safeguards, and deferred work.
+[Implementation and launch report](docs/WEEKLY_PREORDER_IMPLEMENTATION.md) records the inspected deployment, local changes, financial compatibility boundary, test evidence and remaining launch gates. The independent local candidate preserves the accepted storefront, dashboard, Product writer and financial recovery code. The new weekly preorder modules and preview are **not deployed or connected to production routes**.
+
+Read-only inspection on November 28 confirmed restricted administrator Job 7, public Job 10, Catalog 129 unchanged records, Commerce 85 unchanged records, checkout locked and payment admission disabled. Previous milestone status below is historical unless explicitly reconfirmed in the new report.
+
+For the local weekly preview, see [the run instructions](web/preview/preorder/README.md). Do not deploy the simulation server or its sample data.
 
 ## Local development
 
@@ -43,7 +47,7 @@ Environment files, credentials (`*.pem`, `*.key`), dependencies, and generated a
 
 ## Structure and CI
 
-- `web/`: Next.js 15.5.24, App Router, TypeScript, plain CSS, ESLint, Prettier, and Vitest.
+- `web/`: Next.js 15.5.29, App Router, TypeScript, plain CSS, ESLint, Prettier, and Vitest.
 - `backend/`: independent TypeScript catalog/API package, offline tests, local seed tooling, and a pinned esbuild Lambda bundle.
 - `infra/`: CDK TypeScript app, pinned dependencies, assertions, and local synthesis.
 - `shared/`, `tests/`: placeholders for later phases.
@@ -52,9 +56,7 @@ Environment files, credentials (`*.pem`, `*.key`), dependencies, and generated a
 
 CI has read-only repository permissions and no deployment steps, AWS credentials, or secrets. The repository is connected to GitHub and the initial web CI run passed. Separate backend and infrastructure jobs validate the API, deployment artifact, and CDK synthesis without AWS credentials or lookups; remote validation of Phase 4A awaits review and a later push.
 
-Next.js is deliberately pinned to the requested 15.5.24 baseline. Review dependency advisories and hosting compatibility before any future production release; upgrades require an explicit baseline decision.
-
-Initial dependency audit reports two findings (one moderate, one high) involving Next.js's PostCSS dependency. npm proposes Next.js 16 as its automatic fix, which is outside the approved baseline; no forced upgrade or dependency override has been applied. ESLint 9 also emits an upstream support warning; it is retained for compatibility with the Next.js 15 ESLint configuration. Review these dependency constraints before production use.
+The current retained frontend is pinned to Next.js 15.5.29. The November 21 dependency-risk acceptance applied only to its approved build. Recheck dependency advisories before any new deployment; no future risk acceptance is implied.
 
 ## Known Dependency Risks
 
