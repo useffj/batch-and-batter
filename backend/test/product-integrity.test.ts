@@ -369,3 +369,82 @@ test('readiness revocation between preflight and transaction prevents every writ
   );
   assert.equal(s.items.size, 0);
 });
+
+import { productWriter } from '../src/shared-product-writer';
+import type { ApiEvent } from '../src/api';
+test('shared writer authenticates, creates once, protects identity, revision and status, and edits details', async () => {
+  const s = setup();
+  const run = productWriter(() => s.integrity);
+  const { productId, createdAt, updatedAt, ...fields } = product;
+  const claims = {
+    sub: identity.subject,
+    username: 'fixture',
+    token_use: 'access',
+    'cognito:groups': ['batch-and-batter-admins'],
+  };
+  const event: ApiEvent = {
+    routeKey: 'POST /admin/products',
+    requestContext: { requestId: 'fixture', http: { method: 'POST' } },
+    headers: { 'idempotency-key': identity.key },
+    body: JSON.stringify(fields),
+  };
+  assert.equal((await run(event)).statusCode, 401);
+  event.requestContext.authorizer = {
+    jwt: { claims: { ...claims, 'cognito:groups': [] } },
+  };
+  assert.equal((await run(event)).statusCode, 403);
+  event.requestContext.authorizer.jwt = { claims };
+  assert.equal((await run({ ...event, headers: {} })).statusCode, 400);
+  for (const invalid of [
+    { ...fields, productId },
+    { ...fields, createdAt },
+    { ...fields, updatedAt },
+    { ...fields, allergens: [1] },
+  ])
+    assert.equal(
+      (await run({ ...event, body: JSON.stringify(invalid) })).statusCode,
+      400,
+    );
+  const first = await run(event);
+  assert.equal(first.statusCode, 201);
+  assert.deepEqual(await run(event), first);
+  assert.equal(
+    (await run({ ...event, headers: { 'idempotency-key': second.key } }))
+      .statusCode,
+    409,
+  );
+  const saved = JSON.parse(first.body).product;
+  const edit = {
+    ...event,
+    routeKey: 'PUT /admin/products/{productId}',
+    requestContext: { ...event.requestContext, http: { method: 'PUT' } },
+    pathParameters: { productId: saved.productId },
+  };
+  assert.equal((await run(edit)).statusCode, 428);
+  const valid = { ...edit, headers: { 'if-match': saved.updatedAt } };
+  assert.equal(
+    (
+      await run({
+        ...valid,
+        body: JSON.stringify({ ...fields, active: !fields.active }),
+      })
+    ).statusCode,
+    409,
+  );
+  const changed = await run({
+    ...valid,
+    body: JSON.stringify({
+      ...fields,
+      ingredients: ['flour'],
+      allergens: ['wheat'],
+    }),
+  });
+  assert.equal(changed.statusCode, 200);
+  const result = JSON.parse(changed.body).product;
+  assert.equal(result.productId, saved.productId);
+  assert.equal(result.createdAt, saved.createdAt);
+  assert.deepEqual(result.allergens, ['wheat']);
+  assert.ok(result.updatedAt > saved.updatedAt);
+  assert.equal((await run(valid)).statusCode, 409);
+  assert.equal(s.items.size, 4);
+});

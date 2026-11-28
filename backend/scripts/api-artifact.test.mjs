@@ -108,3 +108,44 @@ test('media Catalog candidate is separate from the accepted Catalog and contains
     ),
   );
 });
+
+test('verified ZIP extraction rejects changed bytes and unexpected archive layouts', async () => {
+  const { verifiedHandler } = await import('./verified-handler.cjs');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createHash } = await import('node:crypto');
+  const dir = mkdtempSync(join(tmpdir(), 'verified-api-'));
+  const file = join(dir, 'input.zip');
+  const digest = () =>
+    createHash('sha256').update(readFileSync(file)).digest('hex');
+  function archive(entries) {
+    execFileSync('python3', [
+      '-c',
+      'import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1],"w"); [z.writestr(n,c) for n,c in json.loads(sys.argv[2])]; z.close()',
+      file,
+      JSON.stringify(entries),
+    ]);
+  }
+  try {
+    archive([['handler.js', 'accepted']]);
+    const accepted = digest();
+    assert.equal(verifiedHandler(file, accepted), 'accepted');
+    archive([['handler.js', 'substitute']]);
+    assert.throws(
+      () => verifiedHandler(file, accepted),
+      /ARTIFACT_HASH_MISMATCH/,
+    );
+    for (const extra of ['handler.js', 'extra.js', '../handler.js']) {
+      archive([
+        ['handler.js', 'accepted'],
+        [extra, 'extra'],
+      ]);
+      assert.throws(() => verifiedHandler(file, digest()));
+    }
+    writeFileSync(file, 'invalid archive');
+    assert.throws(() => verifiedHandler(file, digest()));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -13,7 +13,7 @@ import type { CatalogRepository } from './repository';
 import { generateUlid } from './ulid';
 import { updatedAt } from './timestamps';
 
-const productInput = productSchema.omit({
+export const productInput = productSchema.omit({
   productId: true,
   createdAt: true,
   updatedAt: true,

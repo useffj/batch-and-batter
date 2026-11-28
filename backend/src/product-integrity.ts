@@ -128,6 +128,21 @@ export class ProductIntegrity {
       )
     ).Item;
   }
+  async getProduct(id: string) {
+    const key = catalogKeys.product(id);
+    const raw = await this.get(key);
+    if (!raw) return undefined;
+    const { PK, SK, ...fields } = raw;
+    const product = productSchema.safeParse(fields);
+    if (
+      PK !== key.PK ||
+      SK !== key.SK ||
+      !product.success ||
+      product.data.productId !== id
+    )
+      return this.inconsistent();
+    return product.data;
+  }
   private readyCheck() {
     return {
       ConditionCheck: {

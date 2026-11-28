@@ -1,0 +1,107 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {
+    "ProductWriterRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "SharedProductTransactions",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "dynamodb:GetItem",
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    },
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT#*",
+                        "PRODUCT_SLUG#*",
+                        "PRODUCT_CREATE#*",
+                        "PRODUCT_INTEGRITY#V1"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "dynamodb:ConditionCheckItem",
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    },
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT_INTEGRITY#V1",
+                        "PRODUCT_SLUG#*"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "dynamodb:PutItem",
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    },
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT#*",
+                        "PRODUCT_SLUG#*",
+                        "PRODUCT_CREATE#*"
+                      ]
+                    },
+                    "ForAnyValue:StringEquals": {
+                      "dynamodb:EnclosingOperation": "TransactWriteItems"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": "dynamodb:DeleteItem",
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    },
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": ["PRODUCT_SLUG#*"]
+                    },
+                    "ForAnyValue:StringEquals": {
+                      "dynamodb:EnclosingOperation": "TransactWriteItems"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+                  "Resource": "arn:aws:logs:us-east-2:302154194958:log-group:/aws/lambda/batch-and-batter-dev-shared-product-writer:log-stream:*"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

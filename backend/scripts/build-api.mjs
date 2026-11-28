@@ -1,3 +1,4 @@
+import verified from './verified-handler.cjs';
 import { build } from 'esbuild';
 import { isBuiltin } from 'node:module';
 import { mkdir, rm, readFile, writeFile } from 'node:fs/promises';
@@ -5,21 +6,42 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 const root = fileURLToPath(new URL('../', import.meta.url));
+const compatible = process.argv[2] === '--compatible-admin';
+const baselinePath = compatible ? process.argv[3] : undefined;
+const baselineSha =
+  '3301a523d92ec3c48246ec922226042f678cb1353de01b31aca2700581a2697a';
+let baseline;
+if (compatible) {
+  if (process.argv.length !== 4 || !baselinePath)
+    throw Error('BASELINE_REQUIRED');
+  baseline = verified.verifiedHandler(baselinePath, baselineSha);
+}
+const writer = process.argv[2] === '--product-writer';
 const media = process.argv.includes('--isolated-media');
 const isolated = media || process.argv.includes('--isolated-catalog');
 if (
-  process.argv.length > 3 ||
-  process.argv
-    .slice(2)
-    .some((a) => !['--isolated-catalog', '--isolated-media'].includes(a))
+  !compatible &&
+  (process.argv.length > 3 ||
+    process.argv
+      .slice(2)
+      .some(
+        (a) =>
+          ![
+            '--isolated-catalog',
+            '--isolated-media',
+            '--product-writer',
+          ].includes(a),
+      ))
 )
   throw Error('UNKNOWN_BUILD_OPTION');
 const out = new URL(
-  media
-    ? '../dist/isolated-media-release/'
-    : isolated
-      ? '../dist/isolated-catalog-release/'
-      : '../dist/api-release/',
+  writer
+    ? '../dist/product-writer-release/'
+    : media
+      ? '../dist/isolated-media-release/'
+      : isolated
+        ? '../dist/isolated-catalog-release/'
+        : '../dist/api-release/',
   import.meta.url,
 );
 await rm(out, { recursive: true, force: true });
@@ -27,11 +49,15 @@ await mkdir(out, { recursive: true });
 const result = await build({
   absWorkingDir: root,
   entryPoints: [
-    media
-      ? 'src/isolated-media-handler.ts'
-      : isolated
-        ? 'src/isolated-catalog-handler.ts'
-        : 'src/handler.ts',
+    writer
+      ? 'src/shared-product-writer.ts'
+      : compatible
+        ? 'src/compatible-admin-handler.ts'
+        : media
+          ? 'src/isolated-media-handler.ts'
+          : isolated
+            ? 'src/isolated-catalog-handler.ts'
+            : 'src/handler.ts',
   ],
   outfile: fileURLToPath(new URL('handler.js', out)),
   bundle: true,
@@ -49,7 +75,7 @@ const lock = JSON.parse(
 );
 for (const input of Object.keys(result.metafile.inputs)) {
   if (
-    isolated &&
+    (isolated || compatible || writer) &&
     /(?:stripe|payment|cart-|refund|guest-order|waitlist|notification|media-|client-s3|client-sqs|client-ssm|client-scheduler)/i.test(
       media ? input.replace(/media-|client-s3/g, '') : input,
     )
@@ -75,6 +101,17 @@ for (const output of Object.values(result.metafile.outputs)) {
     if (!imported.external || !isBuiltin(imported.path))
       throw Error('UNBUNDLED_API_DEPENDENCY');
   }
+}
+if (compatible) {
+  const addon = await readFile(new URL('handler.js', out), 'utf8');
+  // Node calls a CommonJS module with the initial exports object as its receiver.
+  // Keep the module body in its own function so its directive prologue is intact.
+  const wrap = (code) =>
+    `(function(){const m={exports:{}};(function(exports,require,module,__filename,__dirname){"use strict";\n${code}\n}).call(m.exports,m.exports,require,m,__filename,__dirname);return m.exports;})()`;
+  await writeFile(
+    new URL('handler.js', out),
+    `const installed=${wrap(baseline)};\nconst administrator=${wrap(addon)};\nmodule.exports.handler=administrator.withAdminRoutes(installed.handler);\n`,
+  );
 }
 const bundle = await readFile(new URL('handler.js', out), 'utf8');
 if (
@@ -105,6 +142,10 @@ with zipfile.ZipFile('api.zip','w',compression=zipfile.ZIP_STORED) as z:z.writes
 );
 const bytes = await readFile(new URL('api.zip', out));
 const evidence = {
+  ...(writer ? { mode: 'shared-product-writer' } : {}),
+  ...(compatible
+    ? { baselineSha256: baselineSha, mode: 'compatible-admin' }
+    : {}),
   handler: 'handler.handler',
   files: ['handler.js'],
   sha256: createHash('sha256').update(bytes).digest('hex'),

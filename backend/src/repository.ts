@@ -979,9 +979,20 @@ export class DynamoCatalogRepository implements CatalogRepository {
     ]);
     if (inventories.some((i) => i.reserved !== 0 || i.sold !== 0))
       throw new CatalogWriteError('INVENTORY_NOT_EDITABLE');
+    // Older editors send the full Drop. Only draft-editable fields come from it.
+    // Omission clears the optional closing time, but never clears server metadata.
+    const { closesAt: _previousClose, ...stored } = previous;
+    const edit = input.drop;
     const next = dropSchema.parse({
-      ...input.drop,
-      createdAt: previous.createdAt,
+      ...stored,
+      name: edit.name,
+      description: edit.description,
+      opensAt: edit.opensAt,
+      ...(edit.closesAt === undefined ? {} : { closesAt: edit.closesAt }),
+      quantityLimit: edit.quantityLimit,
+      timezone: edit.timezone,
+      pickupLocation: edit.pickupLocation,
+      pickupInstructions: edit.pickupInstructions,
       updatedAt: updatedAt(previous.updatedAt),
     });
     const actions: NonNullable<TransactWriteCommandInput['TransactItems']> = [
