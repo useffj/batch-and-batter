@@ -1,0 +1,518 @@
+/* Readable type and integrated controls, scoped to the new local workflow. */
+.integrated {
+  font-size: 16px;
+}
+.integrated .preview-bar {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.integrated .preview-bar select {
+  font-size: 13px;
+  max-width: 220px;
+}
+.integrated .masthead > a,
+.integrated .bag-button {
+  font-size: 14px;
+}
+.integrated .eyebrow {
+  font-size: 12px;
+}
+.integrated .schedule {
+  font-size: 16px;
+}
+.integrated .primary {
+  font-size: 16px;
+  min-height: 48px;
+}
+.integrated .hero-copy > small {
+  font-size: 13px;
+}
+.integrated .hero-photo > span {
+  font-size: 12px;
+}
+.integrated .section-heading > p {
+  font-size: 16px;
+}
+.integrated .cookie-card > p {
+  font-size: 16px;
+  min-height: 84px;
+}
+.integrated .cookie-card details {
+  font-size: 14px;
+}
+.integrated .product-heading > span {
+  font-size: 16px;
+}
+.integrated .product-bottom > span {
+  font-size: 13px;
+}
+.integrated .size {
+  font-size: 12px;
+}
+.integrated .how p {
+  font-size: 16px;
+}
+.integrated .quantity input {
+  width: 50px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  padding: 0;
+  appearance: textfield;
+  font-size: 16px;
+}
+.integrated .quantity input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+}
+.integrated .quantity button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.integrated .fine,
+.integrated .bag-line small {
+  font-size: 14px;
+}
+.integrated .cottage-notice {
+  font-size: 14px;
+  line-height: 1.6;
+  border-left: 3px solid #9b7452;
+  padding: 14px 18px;
+  background: #eee8db;
+  margin: 28px 0;
+  color: #3d3027;
+}
+.integrated .bag-panel {
+  width: min(560px, 100%);
+}
+.integrated .pickup-option {
+  font-size: 16px;
+}
+.integrated .contact-fields label {
+  font-size: 14px;
+}
+.integrated .contact-fields input {
+  font-size: 16px;
+  min-height: 48px;
+}
+.integrated .payment-options {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+.integrated .sample-note {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #655343;
+  margin: 18px 0;
+  padding: 12px 15px;
+  background: #f0e8db;
+  border-radius: 3px;
+}
+.integrated .notice {
+  display: flex;
+  gap: 20px;
+  justify-content: space-between;
+  font-size: 16px;
+}
+.integrated .notice > button {
+  padding: 0 10px;
+  border: 0;
+  font-size: 22px;
+}
+.integrated .receipt p {
+  margin: 14px 0;
+}
+.integrated .receipt p > span,
+.integrated .receipt strong > span {
+  float: right;
+}
+.integrated .receipt h3 {
+  margin-top: 30px;
+}
+.integrated .admin-shell {
+  grid-template-columns: 190px minmax(0, 1fr);
+  background: var(--ivory);
+  color: var(--chocolate);
+}
+.integrated .admin-shell > nav button {
+  font-size: 16px;
+}
+.integrated .admin-content {
+  padding: 35px;
+}
+.integrated .admin-card p {
+  font-size: 16px;
+}
+.integrated .stats span {
+  font-size: 14px;
+}
+.integrated .stats strong {
+  font-size: 34px;
+}
+.integrated .admin-card small {
+  font-size: 14px;
+}
+.integrated .status-chip {
+  font-size: 12px;
+}
+.integrated .capacity-controls > label,
+.integrated .capacity-controls button {
+  font-size: 14px;
+}
+.integrated .capacity-controls input {
+  font-size: 16px;
+  width: 125px;
+}
+.integrated .capacity-controls .primary {
+  height: auto;
+  min-height: 48px;
+}
+.integrated table {
+  font-size: 16px;
+}
+.integrated thead th {
+  font-size: 14px;
+}
+.integrated .export {
+  font-size: 14px;
+}
+.integrated .order-row {
+  font-size: 16px;
+}
+.integrated .order-row summary {
+  padding: 8px 0;
+}
+.integrated .order-row summary > span {
+  font-size: 13px;
+  padding: 4px 10px;
+  background: #efe7db;
+  border-radius: 20px;
+}
+.integrated .order-row summary > small {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.integrated .order-row details {
+  border-top: 1px solid var(--line);
+  margin-top: 25px;
+  padding: 18px 0;
+}
+.integrated .menu-editor fieldset {
+  border: 0;
+  padding: 0;
+  margin: 30px 0;
+}
+.integrated .menu-editor legend {
+  font-family: Georgia, serif;
+  font-size: 24px;
+  margin-bottom: 20px;
+}
+.integrated .menu-choices {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 30px;
+}
+.integrated .menu-choice {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+  border: 1px solid var(--line);
+  padding: 14px;
+}
+.integrated .menu-choice > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+}
+.integrated .menu-choice img {
+  width: 74px;
+  height: 74px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.integrated .menu-choice input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--chocolate);
+}
+.integrated .menu-choice small {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.integrated .price-field {
+  font-size: 14px;
+}
+.integrated .price-field input {
+  display: block;
+  width: 100px;
+  padding: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  font-size: 16px;
+}
+.integrated .menu-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.integrated .menu-fields label {
+  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.integrated .menu-fields input,
+.integrated .menu-fields textarea {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  width: 100%;
+}
+.integrated .menu-fields textarea {
+  min-height: 100px;
+}
+.integrated .wide-field {
+  grid-column: 1/-1;
+}
+.integrated .deadline-field {
+  font-size: 14px;
+  padding: 12px;
+  background: var(--cream);
+}
+.integrated .deadline-field strong {
+  display: block;
+  font-size: 17px;
+  margin: 8px 0;
+}
+.integrated .pickup-settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.integrated .pickup-settings h3 {
+  grid-column: 1/-1;
+  font-size: 23px;
+  margin-bottom: 8px;
+}
+.integrated .menu-actions {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.integrated .embedded-products {
+  display: block;
+}
+.integrated .embedded-products .admin-main {
+  padding: 0;
+  min-width: 0;
+}
+.integrated .embedded-products .admin-heading h1 {
+  font-size: 43px;
+}
+.integrated .embedded-products .admin-skip {
+  position: absolute;
+  left: -9999px;
+}
+.integrated .embedded-products .admin-skip:focus {
+  position: relative;
+  left: 0;
+}
+.integrated .embedded-products label {
+  font-size: 16px;
+}
+.integrated .embedded-products input,
+.integrated .embedded-products textarea {
+  font-size: 16px;
+  min-height: 44px;
+}
+.integrated .embedded-products .admin-muted {
+  font-size: 14px;
+}
+.integrated .embedded-products .admin-product-editor fieldset {
+  border: 0;
+  padding: 0;
+}
+.integrated .gallery-image {
+  width: 100%;
+  height: 160px;
+  object-fit: contain;
+  background: #f4efe6;
+}
+.integrated .gallery-tiles button {
+  padding: 10px;
+}
+.integrated .gallery-tiles span {
+  font-size: 14px;
+}
+.integrated .gallery-panel textarea {
+  width: 100%;
+  min-height: 100px;
+  padding: 10px;
+  font-size: 16px;
+}
+.integrated .extra-photos {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.integrated .extra-photos img {
+  width: 100px;
+  height: 100px;
+  object-fit: cover;
+}
+.integrated .hero h1 {
+  font-size: clamp(46px, 5vw, 70px);
+}
+@media (max-width: 1000px) {
+  .integrated .product-grid {
+    gap: 20px;
+  }
+  .integrated .product-bottom > span {
+    display: none;
+  }
+  .integrated .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .integrated .admin-shell {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+  .integrated .admin-content {
+    padding: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .integrated .hero {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 6% 40px;
+  }
+  .integrated .hero-copy {
+    padding: 20px 0;
+  }
+  .integrated .hero-photo {
+    min-height: 380px;
+  }
+  .integrated .product-grid {
+    grid-template-columns: 1fr;
+  }
+  .integrated .product-bottom > span {
+    display: block;
+  }
+  .integrated .cookie-card > p {
+    min-height: 0;
+  }
+  .integrated .admin-shell {
+    display: block;
+  }
+  .integrated .admin-shell > nav {
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 12px;
+  }
+  .integrated .admin-shell > nav button {
+    white-space: nowrap;
+    font-size: 14px;
+    padding: 10px 13px;
+  }
+  .integrated .admin-content {
+    padding: 24px 16px;
+  }
+  .integrated .menu-fields {
+    grid-template-columns: 1fr;
+  }
+  .integrated .wide-field {
+    grid-column: auto;
+  }
+  .integrated .menu-choice {
+    flex-wrap: wrap;
+  }
+  .integrated .price-field {
+    padding-left: 36px;
+  }
+  .integrated .menu-choice img {
+    width: 60px;
+    height: 60px;
+  }
+  .integrated .capacity-controls > .primary {
+    width: 100%;
+  }
+  .integrated .preview-bar {
+    gap: 6px;
+    flex-wrap: wrap;
+    padding: 8px;
+  }
+  .integrated .preview-bar > span {
+    width: 100%;
+    text-align: center;
+    font-size: 12px;
+  }
+  .integrated .preview-bar select {
+    max-width: 180px;
+    font-size: 12px;
+  }
+  .integrated .bag-dock .primary {
+    font-size: 14px;
+    padding: 14px;
+  }
+  .integrated .bag-dock > span {
+    font-size: 14px;
+  }
+  .integrated .product-heading h3 {
+    font-size: 28px;
+  }
+  .integrated .menu-actions button {
+    width: 100%;
+  }
+  .integrated .gallery-layout {
+    grid-template-columns: 1fr;
+  }
+  .integrated .stats strong {
+    font-size: 30px;
+  }
+  .integrated .table-scroll {
+    overflow-x: auto;
+  }
+  .integrated th,
+  .integrated td {
+    padding: 12px 7px;
+  }
+  .integrated .order-row summary > span {
+    float: none;
+    display: inline-block;
+    margin-top: 10px;
+  }
+  .integrated .owner-label {
+    display: none;
+  }
+}
+@media print {
+  .integrated .admin-content > section:not(.admin-card),
+  .integrated .preview-bar {
+    display: none;
+  }
+  .integrated .admin-shell {
+    display: block;
+  }
+  .integrated .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .integrated .admin-content {
+    padding: 0;
+  }
+  .integrated table {
+    font-size: 12px;
+  }
+}

@@ -38,8 +38,10 @@ export function Products({
   mediaEnabled = false,
   workspace = 'catalog',
   sharedWritesEnabled = false,
+  embedded = false,
 }: {
   expiresAt: number;
+  embedded?: boolean;
   mediaEnabled?: boolean;
   workspace?: 'catalog' | 'shared' | 'photography';
   sharedWritesEnabled?: boolean;
@@ -266,31 +268,35 @@ export function Products({
     }
   }
   return (
-    <div className="admin-shell">
+    <div className={embedded ? 'embedded-products' : 'admin-shell'}>
       <a className="admin-skip" href="#admin-content">
         Skip to products
       </a>
-      <AdminNavigation
-        current={photography ? 'photography' : 'products'}
-        photography={workspace !== 'catalog'}
-      />
+      {!embedded && (
+        <AdminNavigation
+          current={photography ? 'photography' : 'products'}
+          photography={workspace !== 'catalog'}
+        />
+      )}
       <main id="admin-content" className="admin-main" tabIndex={-1}>
         <header className="admin-heading">
           <div>
             <p className="admin-eyebrow">Your cookie collection</p>
             <h1>
-              {photography
-                ? 'Photography (Isolated)'
-                : shared
-                  ? 'Products — Shared DEV'
-                  : 'Products'}
+              {embedded
+                ? 'Products'
+                : photography
+                  ? 'Photography (Isolated)'
+                  : shared
+                    ? 'Products — Shared DEV'
+                    : 'Products'}
             </h1>
             <p className="admin-muted">
               {photography
                 ? 'Choose an isolated Product to manage its gallery. These images are not attached to shared DEV Products.'
                 : readOnly
-                  ? 'Shared DEV Product details are read-only while Product writes are protected. Price set per Drop.'
-                  : 'Reusable cookie details. Price set per Drop.'}
+                  ? 'Shared DEV Product details are read-only while Product writes are protected. Price set per weekly menu.'
+                  : 'Reusable cookie details. Price set per weekly menu.'}
             </p>
           </div>
           <div className="admin-actions">
@@ -322,9 +328,11 @@ export function Products({
                 Add Cookie
               </button>
             )}
-            <button disabled={saving} onClick={() => void logout()}>
-              Sign out
-            </button>
+            {!embedded && (
+              <button disabled={saving} onClick={() => void logout()}>
+                Sign out
+              </button>
+            )}
           </div>
         </header>
         <div role="status" aria-live="polite">
@@ -500,7 +508,7 @@ export function Products({
                 {p.description || 'No description provided.'}
                 {p.descriptionTruncated ? '…' : ''}
               </p>
-              <p className="admin-muted">Price set per Drop</p>
+              <p className="admin-muted">Price set per weekly menu</p>
               <button
                 disabled={busy || saving || locked.current}
                 onClick={() => void select(p.productId)}
@@ -718,7 +726,7 @@ export function ProductEditor({
       </h2>
       <p className="admin-muted">
         {changed ? 'Unsaved changes' : 'No unsaved changes'} · Price set per
-        Drop.{!shared && ' Gallery changes are saved separately below.'}
+        weekly menu.{!shared && ' Gallery changes are saved separately below.'}
       </p>
       {product && (
         <details>
@@ -825,7 +833,7 @@ export function ProductEditor({
             {shared
               ? product
                 ? 'This cookie keeps its current catalog status. Edit its reusable details here.'
-                : 'Choose the initial status before saving. Active cookies can be added to a weekly Drop. Existing cookie status is fixed.'
+                : 'Choose the initial status before saving. Active cookies can be added to a weekly menu. Existing cookie status is fixed.'
               : 'Deactivating a cookie may immediately hide it from assigned live Drops and prevent cart updates containing it. Reactivating can restore visibility where its Drop association remains active. Inventory and historical orders are not deleted. Saving does not assign it to a Drop or change inventory.'}
           </p>
         </fieldset>

@@ -6,6 +6,8 @@ import {
   type DynamoDBDocumentClient,
   type TransactWriteCommandInput,
 } from '@aws-sdk/lib-dynamodb';
+import { z } from 'zod';
+import { sameCapability } from './cart-domain';
 import { customerSchema } from './payment-domain';
 import {
   menuSchema,
@@ -129,11 +131,25 @@ export class PreorderRepository {
     pickupDate: string;
     quoteId: string;
     customer: unknown;
+    accessToken?: string;
   }) {
     const bag = bagSchema.parse(input.bag),
       customer = customerSchema.parse(input.customer);
     const orderId = digest([bag.menuId, bag.checkoutId]),
-      fingerprint = digest([bag, input.pickupDate, input.quoteId, customer]);
+      fingerprint = digest([
+        bag,
+        input.pickupDate,
+        input.quoteId,
+        customer,
+        input.accessToken
+          ? digest(
+              z
+                .string()
+                .regex(/^[a-f0-9]{64}$/)
+                .parse(input.accessToken),
+            )
+          : null,
+      ]);
     // A durable checkout identity is replayed before current admission or deadline checks.
     const prior = await this.order(bag.menuId, orderId);
     if (prior) {
@@ -159,6 +175,7 @@ export class PreorderRepository {
       customer,
       startedAt: new Date(now).toISOString(),
       state: 'PENDING',
+      ...(input.accessToken ? { accessHash: digest(input.accessToken) } : {}),
     };
     const next = capacitySchema.parse({
       ...c,
@@ -207,6 +224,54 @@ export class PreorderRepository {
     }
     return order;
   }
+  async expireUndispatched(menuId: string, orderId: string) {
+    const o = await this.order(menuId, orderId);
+    if (
+      !o ||
+      o.state !== 'PENDING' ||
+      o.intentId ||
+      this.now() < Date.parse(o.quote.closesAt)
+    )
+      return fail('PAYMENT_NOT_EXPIRABLE');
+    const c = await this.capacity(menuId);
+    const next: Preorder = {
+      ...o,
+      revision: o.revision + 1,
+      state: 'RELEASED',
+    };
+    await this.write([
+      replace(
+        this.commerce,
+        { ...key(menuId, 'ORDER#' + orderId), ...next },
+        o.revision,
+      ),
+      replace(
+        this.commerce,
+        {
+          ...key(menuId, 'CAPACITY'),
+          ...c,
+          revision: c.revision + 1,
+          pending: c.pending - o.quote.quantity,
+        },
+        c.revision,
+      ),
+      {
+        Put: {
+          TableName: this.commerce,
+          Item: {
+            ...key(menuId, 'WORK#' + orderId),
+            orderId,
+            kind: 'RESOLVED',
+            reason: 'NEVER_DISPATCHED_BEFORE_DEADLINE',
+          },
+          ConditionExpression:
+            'kind = :kind AND attribute_not_exists(firstDispatchAt)',
+          ExpressionAttributeValues: { ':kind': 'CREATE_INTENT' },
+        },
+      },
+    ]);
+    return next;
+  }
   async bindIntent(menuId: string, orderId: string, intentId: string) {
     if (!/^pi_[a-zA-Z0-9_]+$/.test(intentId)) return fail('INVALID_INTENT');
     const o = await this.order(menuId, orderId);
@@ -215,6 +280,7 @@ export class PreorderRepository {
       if (o.intentId !== intentId) return fail('INTENT_ALREADY_BOUND');
       return o;
     }
+    if (o.state !== 'PENDING') return fail('PAYMENT_TERMINAL');
     const next = { ...o, intentId, revision: o.revision + 1 };
     await this.write([
       replace(
@@ -268,6 +334,136 @@ export class PreorderRepository {
       },
     ]);
     return next.order;
+  }
+  async authorized(menuId: string, orderId: string, token: string) {
+    const o = await this.order(menuId, orderId);
+    if (!o || !sameCapability(o.accessHash ?? '', digest(token)))
+      return fail('ORDER_UNAVAILABLE');
+    return o;
+  }
+  async confirmation(menuId: string, orderId: string) {
+    const row = await this.get(
+      this.commerce,
+      key(menuId, 'CONFIRMATION#' + orderId),
+    );
+    if (!row) return;
+    const { PK, SK, ...value } = row;
+    return value;
+  }
+  async confirmPaid(menuId: string, orderId: string) {
+    const o = await this.order(menuId, orderId);
+    if (!o || o.state !== 'PAID') return fail('ORDER_NOT_PAID');
+    const existing = await this.confirmation(menuId, orderId);
+    if (existing) return existing;
+    const message = {
+      version: 1,
+      orderId,
+      menuId,
+      createdAt: new Date(this.now()).toISOString(),
+      recipient: o.customer.email,
+      subject: 'Your Batch & Batter preorder is confirmed',
+      reference: orderId.slice(0, 12).toUpperCase(),
+      items: o.quote.items,
+      pickup: o.quote.pickup,
+      quantity: o.quote.quantity,
+      totalCents: o.quote.totalCents,
+      delivery: 'LOCAL_OUTBOX',
+      text: [
+        `Thank you, ${o.customer.name}. Your Batch & Batter preorder is confirmed.`,
+        `Order ${orderId.slice(0, 12).toUpperCase()}`,
+        ...o.quote.items.map((i) => `${i.quantity} × ${i.name}`),
+        `Total paid: $${(o.quote.totalCents / 100).toFixed(2)}`,
+        `Pickup: ${o.quote.pickup.date}, ${o.quote.pickup.startTime}–${o.quote.pickup.endTime} (America/Denver)`,
+        o.quote.pickup.location,
+        o.quote.pickup.instructions,
+      ].join('\n'),
+    };
+    try {
+      await this.write([
+        {
+          ConditionCheck: {
+            TableName: this.commerce,
+            Key: key(menuId, 'ORDER#' + orderId),
+            ConditionExpression: '#r = :r AND #s = :s',
+            ExpressionAttributeNames: { '#r': 'revision', '#s': 'state' },
+            ExpressionAttributeValues: { ':r': o.revision, ':s': 'PAID' },
+          },
+        },
+        newRow(this.commerce, {
+          ...key(menuId, 'CONFIRMATION#' + orderId),
+          ...message,
+        }),
+      ]);
+    } catch (e) {
+      const saved = await this.confirmation(menuId, orderId);
+      if (saved) return saved;
+      throw e;
+    }
+    return message;
+  }
+  async fulfillment(menuId: string, orderId: string) {
+    const row = await this.get(
+      this.commerce,
+      key(menuId, 'FULFILLMENT#' + orderId),
+    );
+    if (!row) return;
+    const { PK, SK, ...value } = row;
+    return value;
+  }
+  async collect(
+    menuId: string,
+    orderId: string,
+    requestId: string,
+    administrator: string,
+  ) {
+    z.uuid().parse(requestId);
+    z.string().trim().min(1).max(256).parse(administrator);
+    const o = await this.order(menuId, orderId);
+    if (!o || o.state !== 'PAID') return fail('ORDER_NOT_PAID');
+    const prior = await this.fulfillment(menuId, orderId);
+    if (prior) return prior;
+    const value = {
+      orderId,
+      menuId,
+      status: 'PICKED_UP',
+      requestId,
+      administrator,
+      at: new Date(this.now()).toISOString(),
+    };
+    try {
+      await this.write([
+        {
+          ConditionCheck: {
+            TableName: this.commerce,
+            Key: key(menuId, 'ORDER#' + orderId),
+            ConditionExpression: '#r = :r AND #s = :s',
+            ExpressionAttributeNames: { '#r': 'revision', '#s': 'state' },
+            ExpressionAttributeValues: { ':r': o.revision, ':s': 'PAID' },
+          },
+        },
+        newRow(this.commerce, {
+          ...key(menuId, 'FULFILLMENT#' + orderId),
+          ...value,
+        }),
+      ]);
+    } catch (e) {
+      const saved = await this.fulfillment(menuId, orderId);
+      if (saved) return saved;
+      throw e;
+    }
+    return value;
+  }
+  async consistentOrders(menuId: string) {
+    // Strong reads alone do not make pagination a snapshot. Compare the capacity
+    // revision, which every order/payment transition changes, before/after paging.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const before = await this.capacity(menuId),
+        orders = await this.orders(menuId),
+        after = await this.capacity(menuId);
+      if (before.revision === after.revision)
+        return { orders, capacity: after };
+    }
+    return fail('REPORT_UPDATING');
   }
   async orders(menuId: string) {
     const rows: Preorder[] = [];

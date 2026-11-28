@@ -1,0 +1,7 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { IntegratedBakery } from '../../src/components/preorder/integrated-bakery';
+import '../../src/app/admin/admin.css';
+import '../../src/components/preorder/weekly.css';
+import '../../src/components/preorder/integrated.css';
+createRoot(document.getElementById('root')!).render(<IntegratedBakery />);

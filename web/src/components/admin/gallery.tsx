@@ -4,6 +4,7 @@ import {
   GalleryModel,
   ReadyDiscovery,
   mediaClient,
+  type MediaCall,
 } from '../../lib/admin/gallery-client';
 import {
   GalleryUpload,
@@ -24,9 +25,13 @@ export function ProductGallery({
   recoveryScope,
   mediaEnabled = false,
   scope = 'isolated',
+  call,
+  renderImage,
 }: {
   productId: string;
   name: string;
+  call?: MediaCall;
+  renderImage?: (mediaId: string, alt: string) => React.ReactNode;
   onDirty?: (dirty: boolean) => void;
   transfer?: PreviewTransfer;
   recoveryScope?: string;
@@ -37,14 +42,14 @@ export function ProductGallery({
     () =>
       new GalleryModel(
         productId,
-        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+        call ?? mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
       ),
   );
   const [upload] = useState(
     () =>
       new GalleryUpload(
         productId,
-        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+        call ?? mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
         transfer ??
           (mediaEnabled
             ? scope === 'shared'
@@ -68,7 +73,7 @@ export function ProductGallery({
     () =>
       new ReadyDiscovery(
         productId,
-        mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
+        call ?? mediaClient(fetch, mediaEnabled && scope === 'isolated', scope),
       ),
   );
   const ready = useSyncExternalStore(
@@ -130,9 +135,11 @@ export function ProductGallery({
       </div>
       <p className="admin-muted">
         The first image is primary.{' '}
-        {mediaEnabled
-          ? 'Processed images are private to administrators.'
-          : 'Image previews are unavailable until private image delivery is enabled.'}
+        {call
+          ? 'Approved Product images will be used by the weekly menu.'
+          : mediaEnabled
+            ? 'Processed images are private to administrators.'
+            : 'Image previews are unavailable until private image delivery is enabled.'}
       </p>
       {s.busy && <p role="status">Loading or saving gallery…</p>}
       {s.message && <p role={s.blocked ? 'alert' : 'status'}>{s.message}</p>}
@@ -153,7 +160,9 @@ export function ProductGallery({
                     aria-pressed={current?.mediaId === image.mediaId}
                     onClick={() => setSelected(image.mediaId)}
                   >
-                    {mediaEnabled ? (
+                    {renderImage ? (
+                      renderImage(image.mediaId, image.alt)
+                    ) : mediaEnabled ? (
                       <PrivateImage
                         scope={scope}
                         productId={productId}
@@ -316,7 +325,9 @@ export function ProductGallery({
                         setRecoveryAlt('');
                       }}
                     >
-                      {mediaEnabled ? (
+                      {renderImage ? (
+                        renderImage(a.mediaId, 'Unattached processed image')
+                      ) : mediaEnabled ? (
                         <PrivateImage
                           scope={scope}
                           productId={productId}

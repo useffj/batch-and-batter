@@ -267,7 +267,7 @@ it('form preserves editable values, native labels and keyboard controls', () => 
     'Synthetic only',
     'Butter',
     'Milk',
-    'Price set per Drop',
+    'Price set per weekly menu',
     'Technical details',
     'for="product-name"',
     'for="product-allergens"',

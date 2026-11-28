@@ -74,6 +74,16 @@ export const menuSchema = z
           priceCents: cents.refine((n) => n > 0),
           sizeOz: z.literal(6),
           active: z.literal(true),
+          productRevision: z.iso.datetime().optional(),
+          photos: z
+            .array(
+              z.strictObject({
+                mediaId: idSchema,
+                alt: z.string().min(1).max(160),
+              }),
+            )
+            .max(6)
+            .optional(),
         }),
       )
       .min(3)
@@ -231,6 +241,7 @@ export type Preorder = {
   intentId?: string;
   completedAt?: string;
   providerEventId?: string;
+  accessHash?: string;
 };
 export type ProviderOutcome = {
   intentId: string;

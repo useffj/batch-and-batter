@@ -1,5 +1,7 @@
 # Weekly preorder MVP — implementation and launch report
 
+> Historical foundation checkpoint. For the completed integrated local workflow and current remaining release work, see [integrated acceptance](INTEGRATED_PREORDER_ACCEPTANCE.md) and [consolidated release plan](CONSOLIDATED_PREORDER_RELEASE_PLAN.md).
+
 Date: November 28, 2026. Owner location: ZIP 80205, City and County of Denver, Colorado. Status: **local foundation and functional preview completed; not launch-ready or deployed**.
 
 ## A. Revised implementation strategy
