@@ -48,6 +48,13 @@ export class PreorderRepository {
     private commerce: string,
     private pricing: Pricing,
     private now = Date.now,
+    private options: {
+      confirmationDelivery?: 'LOCAL_OUTBOX' | 'PENDING';
+      admission?: (
+        menuId: string,
+        email: string,
+      ) => Promise<NonNullable<TransactWriteCommandInput['TransactItems']>>;
+    } = {},
   ) {}
   private async get(table: string, Key: { PK: string; SK: string }) {
     return (
@@ -184,6 +191,9 @@ export class PreorderRepository {
     });
     try {
       await this.write([
+        ...(this.options.admission
+          ? await this.options.admission(menu.menuId, customer.email)
+          : []),
         {
           ConditionCheck: {
             TableName: this.catalog,
@@ -367,7 +377,7 @@ export class PreorderRepository {
       pickup: o.quote.pickup,
       quantity: o.quote.quantity,
       totalCents: o.quote.totalCents,
-      delivery: 'LOCAL_OUTBOX',
+      delivery: this.options.confirmationDelivery ?? 'LOCAL_OUTBOX',
       text: [
         `Thank you, ${o.customer.name}. Your Batch & Batter preorder is confirmed.`,
         `Order ${orderId.slice(0, 12).toUpperCase()}`,

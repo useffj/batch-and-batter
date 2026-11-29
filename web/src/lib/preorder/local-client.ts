@@ -13,6 +13,7 @@ export async function localApi<T = unknown>(
     cache: 'no-store',
     redirect: 'error',
   });
+  if (path === 'admin/csv' && r.ok) return (await r.text()) as T;
   const v = await r.json();
   if (!r.ok) throw Error(v.error ?? 'Service unavailable.');
   return v;

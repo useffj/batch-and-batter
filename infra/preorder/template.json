@@ -1,0 +1,986 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Additions-only controlled weekly preorder DEV release. Existing API routes, tables, workers and fences remain owned by their accepted stacks.",
+  "Parameters": {
+    "ArtifactBucket": {
+      "Type": "String",
+      "AllowedValues": [
+        "cdk-hnb659fds-assets-302154194958-us-east-2"
+      ]
+    },
+    "OwnerSubject": {
+      "Type": "String",
+      "AllowedPattern": "[a-f0-9-]{36}"
+    },
+    "EmailSenderName": {
+      "Type": "String",
+      "MinLength": 1,
+      "MaxLength": 80
+    },
+    "EmailSender": {
+      "Type": "String"
+    },
+    "EmailRecipient": {
+      "Type": "String"
+    },
+    "EmailReplyTo": {
+      "Type": "String"
+    },
+    "EmailSubject": {
+      "Type": "String"
+    },
+    "ApiKey": {
+      "Type": "String",
+      "AllowedPattern": "api-releases/[a-f0-9-]{36}/[a-f0-9]{64}\\.zip"
+    },
+    "ApiVersion": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "WorkerKey": {
+      "Type": "String",
+      "AllowedPattern": "api-releases/[a-f0-9-]{36}/[a-f0-9]{64}\\.zip"
+    },
+    "WorkerVersion": {
+      "Type": "String",
+      "MinLength": 1
+    },
+    "ProcessorKey": {
+      "Type": "String",
+      "AllowedPattern": "api-releases/[a-f0-9-]{36}/[a-f0-9]{64}\\.zip"
+    },
+    "ProcessorVersion": {
+      "Type": "String",
+      "MinLength": 1
+    }
+  },
+  "Resources": {
+    "ApiRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "batch-and-batter-dev-preorder-api-role",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ScopedRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": "arn:aws:logs:us-east-2:302154194958:log-group:/aws/lambda/batch-and-batter-dev-preorder-api:*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:Query",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT#*",
+                        "PRODUCT_SLUG#*",
+                        "PRODUCT_INTEGRITY#V1",
+                        "PRODUCT_MEDIA#*",
+                        "PRODUCT_MEDIA_UPLOAD#*",
+                        "PREORDER#*",
+                        "PREORDER_ADMIN#V1",
+                        "PREORDER_STOREFRONT#V1",
+                        "PREORDER_REGISTRY#V1"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:Scan"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER#*",
+                        "PREORDER_ADMIN#V1",
+                        "PREORDER_STOREFRONT#V1",
+                        "PREORDER_REGISTRY#V1",
+                        "PRODUCT_MEDIA#*",
+                        "PRODUCT_MEDIA_UPLOAD#*"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:Query",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-commerce",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER#*"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject"
+                  ],
+                  "Resource": "arn:aws:s3:::batch-and-batter-dev-product-media-302154194958-us-east-2/staging/products/*",
+                  "Condition": {
+                    "StringEquals": {
+                      "s3:x-amz-server-side-encryption": "AES256"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject"
+                  ],
+                  "Resource": "arn:aws:s3:::batch-and-batter-dev-product-media-302154194958-us-east-2/approved/products/*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "lambda:InvokeFunction"
+                  ],
+                  "Resource": [
+                    "arn:aws:lambda:us-east-2:302154194958:function:batch-and-batter-dev-preorder-worker",
+                    "arn:aws:lambda:us-east-2:302154194958:function:batch-and-batter-dev-media-processor"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "WorkerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "batch-and-batter-dev-preorder-worker-role",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ScopedRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": "arn:aws:logs:us-east-2:302154194958:log-group:/aws/lambda/batch-and-batter-dev-preorder-worker:*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:Query",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER#*",
+                        "PREORDER_REGISTRY#V1"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:Query",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-commerce",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER#*",
+                        "PREORDER_INTENT#*"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-operations",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER_CONTROL#DEV"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-operations",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PREORDER_RECOVERY#V1"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ssm:GetParameter"
+                  ],
+                  "Resource": [
+                    "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/payment-worker-key",
+                    "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
+                  ]
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "kms:Decrypt"
+                  ],
+                  "Resource": "arn:aws:kms:us-east-2:302154194958:key/bbab61f8-a4a7-4627-a4fb-4016a8bfc803",
+                  "Condition": {
+                    "StringEquals": {
+                      "kms:ViaService": "ssm.us-east-2.amazonaws.com",
+                      "kms:EncryptionContext:PARAMETER_ARN": [
+                        "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/payment-worker-key",
+                        "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ses:SendEmail"
+                  ],
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:ses:us-east-2:302154194958:identity/${EmailSender}"
+                  },
+                  "Condition": {
+                    "StringEquals": {
+                      "ses:FromAddress": {
+                        "Ref": "EmailSender"
+                      }
+                    },
+                    "ForAllValues:StringEquals": {
+                      "ses:Recipients": [
+                        {
+                          "Ref": "EmailRecipient"
+                        }
+                      ]
+                    },
+                    "Null": {
+                      "ses:Recipients": "false"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ProcessorRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "batch-and-batter-dev-media-processor-role",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "ScopedRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Resource": "arn:aws:logs:us-east-2:302154194958:log-group:/aws/lambda/batch-and-batter-dev-media-processor:*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:GetItem",
+                    "dynamodb:ConditionCheckItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT#*",
+                        "PRODUCT_SLUG#*",
+                        "PRODUCT_INTEGRITY#V1",
+                        "PRODUCT_MEDIA#*",
+                        "PRODUCT_MEDIA_UPLOAD#*"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "dynamodb:PutItem",
+                    "dynamodb:UpdateItem"
+                  ],
+                  "Resource": "arn:aws:dynamodb:us-east-2:302154194958:table/batch-and-batter-dev-catalog",
+                  "Condition": {
+                    "ForAllValues:StringLike": {
+                      "dynamodb:LeadingKeys": [
+                        "PRODUCT_MEDIA#*",
+                        "PRODUCT_MEDIA_UPLOAD#*"
+                      ]
+                    },
+                    "Null": {
+                      "dynamodb:LeadingKeys": "false"
+                    }
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:GetObject"
+                  ],
+                  "Resource": "arn:aws:s3:::batch-and-batter-dev-product-media-302154194958-us-east-2/staging/products/*"
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "s3:PutObject"
+                  ],
+                  "Resource": "arn:aws:s3:::batch-and-batter-dev-product-media-302154194958-us-east-2/approved/products/*",
+                  "Condition": {
+                    "StringEquals": {
+                      "s3:x-amz-server-side-encryption": "AES256"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "ApiLog": {
+      "Type": "AWS::Logs::LogGroup",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/batch-and-batter-dev-preorder-api",
+        "RetentionInDays": 14
+      }
+    },
+    "ApiFunction": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": [
+        "ApiLog"
+      ],
+      "Properties": {
+        "FunctionName": "batch-and-batter-dev-preorder-api",
+        "Runtime": "nodejs24.x",
+        "Architectures": [
+          "x86_64"
+        ],
+        "Handler": "handler.handler",
+        "MemorySize": 512,
+        "Timeout": 29,
+        "ReservedConcurrentExecutions": 4,
+        "Role": {
+          "Fn::GetAtt": [
+            "ApiRole",
+            "Arn"
+          ]
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "ArtifactBucket"
+          },
+          "S3Key": {
+            "Ref": "ApiKey"
+          },
+          "S3ObjectVersion": {
+            "Ref": "ApiVersion"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "PREORDER_MODE": "CONTROLLED_DEV",
+            "PAYMENT_START_ENABLED": "false",
+            "CATALOG_TABLE_NAME": "batch-and-batter-dev-catalog",
+            "COMMERCE_TABLE_NAME": "batch-and-batter-dev-commerce",
+            "OPERATIONS_TABLE_NAME": "batch-and-batter-dev-operations",
+            "PREORDER_OWNER_SUB": {
+              "Ref": "OwnerSubject"
+            },
+            "PREORDER_EMAIL_RECIPIENT": {
+              "Ref": "EmailRecipient"
+            }
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "BatchAndBatter"
+          },
+          {
+            "Key": "Purpose",
+            "Value": "ControlledPreorderDev"
+          }
+        ]
+      }
+    },
+    "ApiErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": "batch-and-batter-dev-preorder-api-errors",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ApiFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "WorkerLog": {
+      "Type": "AWS::Logs::LogGroup",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/batch-and-batter-dev-preorder-worker",
+        "RetentionInDays": 14
+      }
+    },
+    "WorkerFunction": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": [
+        "WorkerLog"
+      ],
+      "Properties": {
+        "FunctionName": "batch-and-batter-dev-preorder-worker",
+        "Runtime": "nodejs24.x",
+        "Architectures": [
+          "x86_64"
+        ],
+        "Handler": "handler.handler",
+        "MemorySize": 512,
+        "Timeout": 60,
+        "ReservedConcurrentExecutions": 4,
+        "Role": {
+          "Fn::GetAtt": [
+            "WorkerRole",
+            "Arn"
+          ]
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "ArtifactBucket"
+          },
+          "S3Key": {
+            "Ref": "WorkerKey"
+          },
+          "S3ObjectVersion": {
+            "Ref": "WorkerVersion"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "PREORDER_MODE": "CONTROLLED_DEV",
+            "PAYMENT_START_ENABLED": "false",
+            "CATALOG_TABLE_NAME": "batch-and-batter-dev-catalog",
+            "COMMERCE_TABLE_NAME": "batch-and-batter-dev-commerce",
+            "OPERATIONS_TABLE_NAME": "batch-and-batter-dev-operations",
+            "PREORDER_OWNER_SUB": {
+              "Ref": "OwnerSubject"
+            },
+            "PREORDER_EMAIL_RECIPIENT": {
+              "Ref": "EmailRecipient"
+            },
+            "STRIPE_ENVIRONMENT": "dev",
+            "STRIPE_ACCOUNT_ID": "acct_1UL8LdDz3QSwRsAl",
+            "STRIPE_LEDGER_ACCOUNT_ID": "acct_1UL8LdDz3QSwRsAl",
+            "STRIPE_LEDGER_NAMESPACE": "dev:acct_1UL8xeDXKfaUH9bm",
+            "PREORDER_EMAIL_SENDER_NAME": {
+              "Ref": "EmailSenderName"
+            },
+            "PREORDER_EMAIL_SENDER": {
+              "Ref": "EmailSender"
+            },
+            "PREORDER_EMAIL_REPLY_TO": {
+              "Ref": "EmailReplyTo"
+            },
+            "PREORDER_EMAIL_SUBJECT": {
+              "Ref": "EmailSubject"
+            }
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "BatchAndBatter"
+          },
+          {
+            "Key": "Purpose",
+            "Value": "ControlledPreorderDev"
+          }
+        ]
+      }
+    },
+    "WorkerErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": "batch-and-batter-dev-preorder-worker-errors",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "WorkerFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "ProcessorLog": {
+      "Type": "AWS::Logs::LogGroup",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/batch-and-batter-dev-media-processor",
+        "RetentionInDays": 14
+      }
+    },
+    "ProcessorFunction": {
+      "Type": "AWS::Lambda::Function",
+      "DependsOn": [
+        "ProcessorLog"
+      ],
+      "Properties": {
+        "FunctionName": "batch-and-batter-dev-media-processor",
+        "Runtime": "nodejs24.x",
+        "Architectures": [
+          "x86_64"
+        ],
+        "Handler": "index.handler",
+        "MemorySize": 1536,
+        "Timeout": 30,
+        "ReservedConcurrentExecutions": 2,
+        "Role": {
+          "Fn::GetAtt": [
+            "ProcessorRole",
+            "Arn"
+          ]
+        },
+        "Code": {
+          "S3Bucket": {
+            "Ref": "ArtifactBucket"
+          },
+          "S3Key": {
+            "Ref": "ProcessorKey"
+          },
+          "S3ObjectVersion": {
+            "Ref": "ProcessorVersion"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "CATALOG_TABLE_NAME": "batch-and-batter-dev-catalog",
+            "MEDIA_BUCKET_NAME": "batch-and-batter-dev-product-media-302154194958-us-east-2"
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "BatchAndBatter"
+          },
+          {
+            "Key": "Purpose",
+            "Value": "ControlledPreorderDev"
+          }
+        ]
+      }
+    },
+    "ProcessorErrorAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": "batch-and-batter-dev-media-processor-errors",
+        "Namespace": "AWS/Lambda",
+        "MetricName": "Errors",
+        "Dimensions": [
+          {
+            "Name": "FunctionName",
+            "Value": {
+              "Ref": "ProcessorFunction"
+            }
+          }
+        ],
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "ApiIntegration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": "7otpu9y03a",
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "ApiFunction",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0",
+        "TimeoutInMillis": 29000
+      }
+    },
+    "ApiRoute": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": "7otpu9y03a",
+        "RouteKey": "ANY /admin/preorder/{proxy+}",
+        "AuthorizationType": "JWT",
+        "AuthorizerId": "g2md57",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "ApiIntegration"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "ApiInvoke": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "ApiFunction"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceAccount": "302154194958",
+        "SourceArn": "arn:aws:execute-api:us-east-2:302154194958:7otpu9y03a/$default/*/admin/preorder/*"
+      }
+    },
+    "WebhookIntegration": {
+      "Type": "AWS::ApiGatewayV2::Integration",
+      "Properties": {
+        "ApiId": "7otpu9y03a",
+        "IntegrationType": "AWS_PROXY",
+        "IntegrationUri": {
+          "Fn::GetAtt": [
+            "WorkerFunction",
+            "Arn"
+          ]
+        },
+        "PayloadFormatVersion": "2.0",
+        "TimeoutInMillis": 29000
+      }
+    },
+    "WebhookRoute": {
+      "Type": "AWS::ApiGatewayV2::Route",
+      "Properties": {
+        "ApiId": "7otpu9y03a",
+        "RouteKey": "POST /preorder/stripe-webhook",
+        "AuthorizationType": "NONE",
+        "Target": {
+          "Fn::Join": [
+            "/",
+            [
+              "integrations",
+              {
+                "Ref": "WebhookIntegration"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "WebhookInvoke": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "WorkerFunction"
+        },
+        "Principal": "apigateway.amazonaws.com",
+        "SourceAccount": "302154194958",
+        "SourceArn": "arn:aws:execute-api:us-east-2:302154194958:7otpu9y03a/$default/POST/preorder/stripe-webhook"
+      }
+    },
+    "RecoveryRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "RoleName": "batch-and-batter-dev-preorder-recovery-role",
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": "302154194958"
+                },
+                "ArnEquals": {
+                  "aws:SourceArn": "arn:aws:scheduler:us-east-2:302154194958:schedule-group/default"
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "InvokeOnlyPreorderRecovery",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "lambda:InvokeFunction"
+                  ],
+                  "Resource": "arn:aws:lambda:us-east-2:302154194958:function:batch-and-batter-dev-preorder-worker"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "RecoverySchedule": {
+      "Type": "AWS::Scheduler::Schedule",
+      "Properties": {
+        "Name": "batch-and-batter-dev-preorder-recovery",
+        "GroupName": "default",
+        "ScheduleExpression": "rate(1 minute)",
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "State": "ENABLED",
+        "Target": {
+          "Arn": {
+            "Fn::GetAtt": [
+              "WorkerFunction",
+              "Arn"
+            ]
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "RecoveryRole",
+              "Arn"
+            ]
+          },
+          "Input": "{\"kind\":\"scheduled\",\"version\":1}",
+          "RetryPolicy": {
+            "MaximumEventAgeInSeconds": 300,
+            "MaximumRetryAttempts": 1
+          }
+        }
+      }
+    },
+    "RecoveryAttention": {
+      "Type": "AWS::Logs::MetricFilter",
+      "Properties": {
+        "LogGroupName": {
+          "Ref": "WorkerLog"
+        },
+        "FilterPattern": "\"PREORDER_RECOVERY_ATTENTION\"",
+        "MetricTransformations": [
+          {
+            "MetricNamespace": "BatchAndBatter/Preorder",
+            "MetricName": "RecoveryAttention",
+            "MetricValue": "1",
+            "DefaultValue": 0
+          }
+        ]
+      }
+    },
+    "RecoveryAttentionAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": "batch-and-batter-dev-preorder-recovery-attention",
+        "Namespace": "BatchAndBatter/Preorder",
+        "MetricName": "RecoveryAttention",
+        "Statistic": "Sum",
+        "Period": 60,
+        "EvaluationPeriods": 1,
+        "Threshold": 1,
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "SenderEmailIdentity": {
+      "Type": "AWS::SES::EmailIdentity",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "EmailIdentity": {
+          "Ref": "EmailSender"
+        }
+      }
+    },
+    "RecipientEmailIdentity": {
+      "Type": "AWS::SES::EmailIdentity",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "EmailIdentity": {
+          "Ref": "EmailRecipient"
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "PreorderApi": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ApiFunction",
+          "Arn"
+        ]
+      }
+    },
+    "PreorderWorker": {
+      "Value": {
+        "Fn::GetAtt": [
+          "WorkerFunction",
+          "Arn"
+        ]
+      }
+    },
+    "SharedProcessor": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ProcessorFunction",
+          "Arn"
+        ]
+      }
+    }
+  }
+}

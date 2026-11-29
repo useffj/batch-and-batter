@@ -1,3 +1,4 @@
+import { preorderEnabled } from '../../lib/preorder/server';
 import { sharedWorkspace } from '../../lib/admin/media-config';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -26,9 +27,16 @@ export default async function AdminPage() {
     redirect(`/admin/login${reason ? `?reason=${reason}` : ''}`);
   }
   return (
-    <Dashboard
-      photography={sharedWorkspace(process.env)}
-      expiresAt={expiresAt}
-    />
+    <>
+      {preorderEnabled(process.env) && (
+        <nav aria-label="Weekly bakery">
+          <a href="/admin/preorder">Open weekly bakery dashboard</a>
+        </nav>
+      )}
+      <Dashboard
+        photography={sharedWorkspace(process.env)}
+        expiresAt={expiresAt}
+      />
+    </>
   );
 }

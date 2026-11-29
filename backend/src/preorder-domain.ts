@@ -240,6 +240,7 @@ export type Preorder = {
   state: 'PENDING' | 'PAID' | 'RELEASED' | 'REFUND_REQUIRED' | 'REFUNDED';
   intentId?: string;
   completedAt?: string;
+  completionPrecision?: 'second' | 'millisecond';
   providerEventId?: string;
   accessHash?: string;
 };
@@ -250,6 +251,7 @@ export type ProviderOutcome = {
   currency: string;
   state: 'SUCCEEDED' | 'CANCELED' | 'UNKNOWN' | 'REFUNDED';
   completedAt?: string;
+  completionPrecision?: 'second' | 'millisecond';
   amountReceivedCents: number;
   amountRefundedCents?: number;
 };
@@ -284,7 +286,12 @@ export function resolution(
     const completed = outcome.completedAt
       ? Date.parse(outcome.completedAt)
       : NaN;
-    if (!Number.isFinite(completed) || completed < Date.parse(order.startedAt))
+    const started = Date.parse(order.startedAt);
+    const lowerBound =
+      outcome.completionPrecision === 'second'
+        ? Math.floor(started / 1000) * 1000
+        : started;
+    if (!Number.isFinite(completed) || completed < lowerBound)
       return fail('COMPLETION_EVIDENCE_REQUIRED');
     const qualifies = completed < Date.parse(order.quote.closesAt);
     return {

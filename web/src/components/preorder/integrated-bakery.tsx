@@ -4,19 +4,14 @@ import { Products } from '../admin/products';
 import { ProductGallery } from '../admin/gallery';
 import type { CatalogProduct } from '../../lib/admin/products';
 import {
-  localApi as api,
-  localMediaCall,
-  localImageTransfer,
-  productImage,
-} from '../../lib/preorder/local-client';
+  BakeryContext,
+  useBakery,
+  type BakeryRuntime,
+} from '../../lib/preorder/runtime';
 import { bagKey, restoreBag, type SavedBag } from '../../lib/preorder/bag';
-import type {
-  Menu,
-  Preorder,
-  Quote,
-} from '../../../../backend/src/preorder-domain';
-import type { PreorderDraft } from '../../../../backend/src/preorder-menu-domain';
-import type { productionReport } from '../../../../backend/src/preorder-production';
+import type { Menu, Preorder, Quote } from '../../lib/preorder/contracts';
+import type { PreorderDraft } from '../../lib/preorder/contracts';
+import type { ProductionReport } from '../../lib/preorder/contracts';
 type Receipt = {
   recipient: string;
   reference: string;
@@ -27,7 +22,7 @@ type Receipt = {
   totalCents: number;
   delivery: string;
 };
-type Order = Omit<Preorder, 'accessHash' | 'fingerprint'> & {
+export type Order = Omit<Preorder, 'accessHash' | 'fingerprint'> & {
   confirmation?: Receipt;
   fulfillment?: { status: string; at: string };
 };
@@ -47,7 +42,7 @@ type State = Shop & {
     paused: boolean;
   } | null;
   orders: Order[];
-  report: ReturnType<typeof productionReport>;
+  report: ProductionReport;
 };
 type Checkout = {
   input: {
@@ -173,6 +168,7 @@ function Gallery({
   product: CatalogProduct;
   onDirty: (dirty: boolean) => void;
 }) {
+  const { mediaCall, imageTransfer, productImage } = useBakery();
   return (
     <ProductGallery
       key={product.productId}
@@ -181,9 +177,9 @@ function Gallery({
       onDirty={onDirty}
       mediaEnabled
       scope="shared"
-      recoveryScope="integrated-local-shared-products"
-      call={localMediaCall}
-      transfer={localImageTransfer}
+      recoveryScope="weekly-shared-products"
+      call={mediaCall}
+      transfer={imageTransfer}
       renderImage={(id, alt) => (
         <img
           src={productImage(product.productId, id)}
@@ -202,10 +198,25 @@ function simulationClock(state: State) {
     return 'FRIDAY';
   return state.now >= Date.parse(state.menu.closesAt) ? 'DEADLINE' : 'TUESDAY';
 }
-export function IntegratedBakery() {
+export function IntegratedBakery({ runtime }: { runtime: BakeryRuntime }) {
+  return (
+    <BakeryContext.Provider value={runtime}>
+      <BakeryView />
+    </BakeryContext.Provider>
+  );
+}
+function BakeryView() {
+  const {
+    api,
+    productImage,
+    local,
+    initialView,
+    payment,
+    expiresAt: sessionExpires,
+  } = useBakery();
   const [data, setData] = useState<State | null>(null),
     [shop, setShop] = useState<Shop | null>(null),
-    [view, setView] = useState('Bakery dashboard'),
+    [view, setView] = useState<string>(initialView ?? 'Bakery dashboard'),
     [section, setSection] = useState('Weekly Menu'),
     [preview, setPreview] = useState<Menu | null>(null),
     [bag, setBag] = useState<SavedBag | null>(null),
@@ -215,7 +226,7 @@ export function IntegratedBakery() {
     [busy, setBusy] = useState(false),
     [initialized, setInitialized] = useState(false),
     [clock, setClock] = useState('TUESDAY'),
-    [expiresAt] = useState(() => Date.now() + 8 * 3600000);
+    [expiresAt] = useState(() => sessionExpires ?? Date.now() + 8 * 3600000);
   const working = useRef(false),
     dialog = useRef<HTMLElement>(null),
     refreshSequence = useRef(0);
@@ -231,7 +242,7 @@ export function IntegratedBakery() {
       setClock(simulationClock(admin));
     }
     return admin;
-  }, []);
+  }, [api]);
   const remember = (value: Checkout | null) => {
     if (value) sessionStorage.setItem(checkoutKey, JSON.stringify(value));
     else sessionStorage.removeItem(checkoutKey);
@@ -329,14 +340,14 @@ export function IntegratedBakery() {
       } catch (e) {
         if (alive)
           setMessage(
-            e instanceof Error ? e.message : 'Local services unavailable.',
+            e instanceof Error ? e.message : 'Bakery services unavailable.',
           );
       }
     })();
     return () => {
       alive = false;
     };
-  }, []);
+  }, [api]);
   useEffect(() => {
     if (!initialized) return;
     let alive = true;
@@ -397,7 +408,7 @@ export function IntegratedBakery() {
     return (
       <main className="loading">
         <Brand />
-        <p role="status">{message || 'Preparing your local bakery…'}</p>
+        <p role="status">{message || 'Preparing your bakery…'}</p>
       </main>
     );
   const menu = preview ?? shop.menu,
@@ -508,6 +519,7 @@ export function IntegratedBakery() {
           'PICKUP_UNAVAILABLE',
           'UNPUBLISHED',
           'NOT_OPEN',
+          'PAYMENT_ADMISSION_CLOSED',
         ].includes(text)
       )
         remember(null);
@@ -523,9 +535,8 @@ export function IntegratedBakery() {
   };
   const exportCsv = () =>
     void run(async () => {
-      const response = await fetch('/__preview/admin/csv');
-      if (!response.ok) throw Error('Export unavailable');
-      const blob = await response.blob(),
+      const csv = await api<string>('admin/csv');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' }),
         url = URL.createObjectURL(blob),
         link = document.createElement('a');
       link.href = url;
@@ -535,48 +546,61 @@ export function IntegratedBakery() {
     });
   return (
     <div className="weekly integrated">
-      <div className="preview-bar" inert={bagOpen}>
-        <span>
-          LOCAL BAKERY · Illustrative photos · Simulated payments · No real
-          orders
-        </span>
-        <label>
-          <span className="sr-only">Preview view</span>
-          <select
-            value={view}
-            onChange={(e) => {
-              setView(e.target.value);
-              setPreview(null);
-              void run(async () => {
-                await refresh();
-              });
-            }}
-          >
-            <option>Bakery dashboard</option>
-            <option>Storefront</option>
-          </select>
-        </label>
-        <label>
-          <span className="sr-only">Local test clock</span>
-          <select
-            value={clock}
-            disabled={busy || !data.menu}
-            onChange={(e) => {
-              const value = e.target.value;
-              void run(async () => {
-                await api('admin/clock', { time: value });
-                setClock(value);
-                await refresh();
-              });
-            }}
-          >
-            <option value="TUESDAY">Tuesday · open hours</option>
-            <option value="DEADLINE">Wednesday · deadline</option>
-            <option value="FRIDAY">Friday · pickup</option>
-            <option value="SATURDAY">Saturday · pickup</option>
-          </select>
-        </label>
-      </div>
+      {local ? (
+        <div className="preview-bar" inert={bagOpen}>
+          <span>
+            LOCAL BAKERY · Illustrative photos · Simulated payments · No real
+            orders
+          </span>
+          <label>
+            <span className="sr-only">Preview view</span>
+            <select
+              value={view}
+              onChange={(e) => {
+                setView(e.target.value);
+                setPreview(null);
+                void run(async () => {
+                  await refresh();
+                });
+              }}
+            >
+              <option>Bakery dashboard</option>
+              <option>Storefront</option>
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Local test clock</span>
+            <select
+              value={clock}
+              disabled={busy || !data.menu}
+              onChange={(e) => {
+                const value = e.target.value;
+                void run(async () => {
+                  await api('admin/clock', { time: value });
+                  setClock(value);
+                  await refresh();
+                });
+              }}
+            >
+              <option value="TUESDAY">Tuesday · open hours</option>
+              <option value="DEADLINE">Wednesday · deadline</option>
+              <option value="FRIDAY">Friday · pickup</option>
+              <option value="SATURDAY">Saturday · pickup</option>
+            </select>
+          </label>
+        </div>
+      ) : (
+        <div className="preview-bar" inert={bagOpen}>
+          <span>
+            PRIVATE BAKERY TEST · Stripe test payments · No customer orders
+          </span>
+          <a href={view === 'Storefront' ? '/admin/preorder' : '/preorder'}>
+            {view === 'Storefront'
+              ? 'Bakery dashboard'
+              : 'Visit test storefront'}
+          </a>
+        </div>
+      )}
       <header className="masthead" inert={bagOpen}>
         <Brand />
         {view === 'Storefront' ? (
@@ -669,7 +693,9 @@ export function IntegratedBakery() {
               </div>
               <div className="hero-photo">
                 <img
-                  src="/illustration.png"
+                  src={
+                    local ? '/illustration.png' : '/preorder-illustration.png'
+                  }
                   alt="Illustrative thick chocolate chip cookies; actual bakery photographs pending"
                 />
                 <span>ILLUSTRATIVE PHOTOGRAPHY</span>
@@ -798,7 +824,9 @@ export function IntegratedBakery() {
             <Brand />
             <p>
               A little batch. A lot of love.
-              <small>Denver, Colorado · Local preview</small>
+              <small>
+                Denver, Colorado · {local ? 'Local preview' : 'Private test'}
+              </small>
             </p>
           </footer>
         </>
@@ -825,8 +853,8 @@ export function IntegratedBakery() {
             {section === 'Products' ? (
               <>
                 <p className="sample-note">
-                  These local Products use the shared Product identity and
-                  gallery contracts. All photographs are illustrative.
+                  These cookies use the shared Product identity and gallery
+                  contracts. All photographs are illustrative.
                 </p>
                 <Products
                   embedded
@@ -855,6 +883,24 @@ export function IntegratedBakery() {
                     {data.status.replaceAll('_', ' ')}
                   </span>
                 </div>
+                {section === 'Weekly Menu' && !data.draft && (
+                  <section className="admin-card">
+                    <h2>Prepare your first weekly menu.</h2>
+                    <p>Choose your cookies, prices and pickup windows.</p>
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await api('admin/draft/new', {});
+                          await refresh();
+                        })
+                      }
+                    >
+                      Create weekly menu
+                    </button>
+                  </section>
+                )}
                 {section === 'Weekly Menu' && data.draft && (
                   <MenuEditor
                     key={data.draft.menuId + ':' + data.draft.revision}
@@ -884,7 +930,7 @@ export function IntegratedBakery() {
                       });
                       await refresh();
                       setMessage(
-                        'Weekly menu published in this local environment.',
+                        'Weekly menu published in this private test environment.',
                       );
                     }}
                     next={async () => {
@@ -917,8 +963,8 @@ export function IntegratedBakery() {
                       <section className="admin-card">
                         <h2>Prepare your first weekly menu.</h2>
                         <p>
-                          Select your flavors and publish locally to begin
-                          accepting sample orders.
+                          Select your flavors and publish the test menu to begin
+                          accepting controlled test orders.
                         </p>
                         <button onClick={() => navigate('Weekly Menu')}>
                           Set up weekly menu
@@ -976,8 +1022,9 @@ export function IntegratedBakery() {
                             {money(data.report.netCollectedCents)}
                           </p>
                           <p className="fine">
-                            Local tax and fee fixtures only. Processor fees are
-                            not simulated.
+                            {local
+                              ? 'Local tax and fee fixtures only. Processor fees are not simulated.'
+                              : 'Controlled test pricing and tax settings. Processor fees are excluded.'}
                           </p>
                         </div>
                       </>
@@ -1078,7 +1125,7 @@ export function IntegratedBakery() {
                           )}
                           {o.confirmation && (
                             <details>
-                              <summary>Confirmation in local outbox</summary>
+                              <summary>Order confirmation</summary>
                               <p>
                                 To: {o.confirmation.recipient}
                                 <br />
@@ -1132,12 +1179,7 @@ export function IntegratedBakery() {
                 </>
               ) : checkout.order.state === 'PAID' ? (
                 <>
-                  <h3>Your order is confirmed.</h3>
-                  <ReceiptView order={checkout.order} />
-                  <p className="sample-note">
-                    Confirmation generated in the local outbox. No real charge
-                    or email was sent.
-                  </p>
+                  <OrderConfirmation order={checkout.order} />
                   <button
                     onClick={() => {
                       remember(null);
@@ -1150,7 +1192,7 @@ export function IntegratedBakery() {
                 </>
               ) : checkout.order.state === 'REFUNDED' ? (
                 <>
-                  <h3>Your simulated payment was refunded.</h3>
+                  <h3>Your payment was refunded.</h3>
                   <p>
                     Payment completed after the ordering deadline. This order is
                     not on the baking list.
@@ -1186,7 +1228,7 @@ export function IntegratedBakery() {
                   <h3>
                     {checkout.order.state === 'REFUND_REQUIRED'
                       ? 'Refund needs review.'
-                      : 'Your sample payment.'}
+                      : 'Complete your payment.'}
                   </h3>
                   <p>
                     {checkout.order.quote.quantity} cookies ·{' '}
@@ -1202,7 +1244,7 @@ export function IntegratedBakery() {
                     Unresolved payments stay off the baking list.
                   </p>
                   <Notice />
-                  {checkout.order.state === 'PENDING' && (
+                  {checkout.order.state === 'PENDING' && local && (
                     <div className="payment-options">
                       <button
                         className="primary"
@@ -1241,9 +1283,27 @@ export function IntegratedBakery() {
                   >
                     Check payment status
                   </button>
-                  <p className="sample-note">
-                    Local simulation only. No card details are requested.
-                  </p>
+                  {checkout.order.state === 'PENDING' &&
+                    !local &&
+                    payment?.({
+                      menuId: checkout.input.bag.menuId,
+                      orderId: checkout.order.orderId,
+                      accessToken: checkout.input.accessToken,
+                      onUpdate: async () => {
+                        const o = await api<Order>('recover', {
+                          menuId: checkout.input.bag.menuId,
+                          orderId: checkout.order!.orderId,
+                          accessToken: checkout.input.accessToken,
+                        });
+                        remember({ ...checkout, order: o });
+                        await refresh();
+                      },
+                    })}
+                  {local && (
+                    <p className="sample-note">
+                      Local simulation only. No card details are requested.
+                    </p>
+                  )}
                 </>
               )}
             </>
@@ -1333,11 +1393,16 @@ export function IntegratedBakery() {
               </div>
               <Notice />
               <p className="sample-note">
-                Use fictional contact details. Taxes and fees are sample values
-                pending verification.
+                {local
+                  ? 'Use fictional contact details. Taxes and fees are sample values pending verification.'
+                  : 'Controlled test only. Use the approved test inbox. Prices and zero tax are test settings.'}
               </p>
               <button className="primary" disabled={busy || status !== 'OPEN'}>
-                {busy ? 'Checking your bag…' : 'Continue to simulated payment'}
+                {busy
+                  ? 'Checking your bag…'
+                  : local
+                    ? 'Continue to simulated payment'
+                    : 'Continue to payment'}
               </button>
             </form>
           ) : (
@@ -1348,7 +1413,40 @@ export function IntegratedBakery() {
     </div>
   );
 }
-function ReceiptView({ order }: { order: Order }) {
+export function confirmationEmailMessage(delivery?: string) {
+  if (delivery === 'LOCAL_OUTBOX')
+    return 'Confirmation generated in the local outbox. No real charge or email was sent.';
+  if (delivery === 'SENT')
+    return 'Your confirmation email has been submitted for delivery. Please check your inbox.';
+  if (delivery === 'DELIVERED') return 'Your confirmation email was delivered.';
+  if (delivery === 'UNKNOWN')
+    return 'Your order is confirmed. Email delivery is not yet verified; keep this reference.';
+  if (delivery === 'FAILED')
+    return 'Your order is confirmed, but the email could not be sent. Keep this reference for pickup.';
+  return 'Your confirmation email is being prepared. Keep this reference for pickup.';
+}
+export function OrderConfirmation({ order }: { order: Order }) {
+  return (
+    <div className="order-confirmation">
+      <span className="success-check" aria-hidden="true">
+        ✓
+      </span>
+      <h3>You&apos;re on the baking list!</h3>
+      <p>
+        Your order is confirmed. We&apos;ll have your freshly baked cookies
+        ready for pickup.
+      </p>
+      <ReceiptView order={order} />
+      <p className="confirmation-email" role="status">
+        {confirmationEmailMessage(order.confirmation?.delivery)}
+      </p>
+      <p className="bakery-thanks">
+        Thank you for supporting our little bakery.
+      </p>
+    </div>
+  );
+}
+export function ReceiptView({ order }: { order: Order }) {
   const q = order.quote;
   return (
     <div className="receipt">
@@ -1375,7 +1473,7 @@ function ReceiptView({ order }: { order: Order }) {
           Total paid <span>{money(q.totalCents)}</span>
         </strong>
       </p>
-      <h3>Your pickup</h3>
+      <h3>See you at pickup.</h3>
       <p>
         {day(q.pickup.date)}
         <br />
@@ -1407,6 +1505,7 @@ function Capacity({
   run: (fn: () => Promise<void>) => Promise<void>;
   refresh: () => Promise<State>;
 }) {
+  const { api } = useBakery();
   const [limit, setLimit] = useState(value.limit);
   useEffect(() => setLimit(value.limit), [value.limit]);
   return (
@@ -1549,6 +1648,7 @@ function MenuEditor({
   publish: () => Promise<void>;
   next: () => Promise<void>;
 }) {
+  const { productImage } = useBakery();
   const [form, setForm] = useState(draft),
     dirty = JSON.stringify(form) !== JSON.stringify(draft),
     locked = draft.state === 'PUBLISHED';
@@ -1567,8 +1667,8 @@ function MenuEditor({
       </p>
       {locked && (
         <p className="sample-note">
-          Published locally. Menu prices, recipes and pickup details are frozen.
-          Capacity and pause controls are on Overview.
+          Published for this private test. Menu prices, recipes and pickup
+          details are frozen. Capacity and pause controls are on Overview.
         </p>
       )}
       <form
@@ -1740,7 +1840,7 @@ function MenuEditor({
             </label>
           </div>
           <p className="sample-note">
-            Daytime windows are local examples. The owner must verify apartment
+            Choose your pickup windows. The owner must verify apartment
             permission and permitted pickup hours before launch.
           </p>
           <button className="primary" disabled={busy || !dirty}>
@@ -1761,7 +1861,7 @@ function MenuEditor({
             disabled={busy || dirty || form.lines.length < 3}
             onClick={() => void run(publish)}
           >
-            Publish local weekly menu
+            Publish weekly menu
           </button>
         )}
         {locked && (
@@ -1774,7 +1874,7 @@ function MenuEditor({
         {dirty
           ? 'Save your changes before previewing or publishing.'
           : locked
-            ? 'This menu is published in the local test environment.'
+            ? 'This menu is published in the private test environment.'
             : 'Draft saved. Nothing is customer-facing until publication.'}
       </p>
     </section>

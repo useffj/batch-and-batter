@@ -1,0 +1,45 @@
+{
+  "stackName": "batch-and-batter-dev-weekly-preorder",
+  "region": "us-east-2",
+  "account": "302154194958",
+  "restrictedBranch": "admin-dev-3b23b18",
+  "frontendMode": "CONTROLLED_DEV",
+  "legacyCheckout": "locked",
+  "defaultCapacity": 96,
+  "email": {
+    "senderName": "Batch & Batter Cookie Co.",
+    "sender": "orders@batchandbatter.com",
+    "recipient": "hello@batchandbatter.com",
+    "replyTo": "support@batchandbatter.com",
+    "subject": "You're on the baking list! 🍪"
+  },
+  "sharedBucketCors": {
+    "CORSRules": [
+      {
+        "AllowedOrigins": [
+          "https://admin-dev-3b23b18.d1aw7cfglvejmo.amplifyapp.com"
+        ],
+        "AllowedMethods": ["POST"],
+        "AllowedHeaders": ["content-type"],
+        "MaxAgeSeconds": 300
+      }
+    ]
+  },
+  "control": {
+    "enabledByDefault": false,
+    "maximumWindowMinutes": 120,
+    "requiredScope": [
+      "one owner subject",
+      "one menu ID",
+      "one recipient",
+      "one run ID"
+    ],
+    "pricingPolicy": "CONTROLLED_DEV_ZERO_TAX_FEES"
+  },
+  "webhook": {
+    "url": "https://7otpu9y03a.execute-api.us-east-2.amazonaws.com/preorder/stripe-webhook",
+    "apiVersion": "2026-08-26.dahlia",
+    "events": ["payment_intent.succeeded"],
+    "secretParameter": "/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
+  }
+}

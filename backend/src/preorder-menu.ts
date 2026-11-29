@@ -40,6 +40,7 @@ export class PreorderMenus {
     private catalog: string,
     private commerce: string,
     private now = Date.now,
+    private registerForRecovery = false,
   ) {
     this.products = new ProductIntegrity(db, catalog);
     this.media = new MediaRepository(db, catalog, now);
@@ -73,7 +74,7 @@ export class PreorderMenus {
     );
     return suggestedCapacity(r.Item?.limit);
   }
-  async save(input: unknown, expectedRevision: number) {
+  async save(input: unknown, expectedRevision: number, extra: Actions = []) {
     const d = preorderDraftSchema.parse(input);
     if (d.state !== 'DRAFT' || d.revision !== expectedRevision + 1)
       return fail('INVALID_DRAFT_REVISION');
@@ -88,6 +89,7 @@ export class PreorderMenus {
     await this.db.send(
       new TransactWriteCommand({
         TransactItems: [
+          ...extra,
           {
             Put: {
               TableName: this.catalog,
@@ -207,6 +209,17 @@ export class PreorderMenus {
         return fail('CURRENT_WEEK_STILL_OPEN');
     }
     const actions: Actions = [
+      ...(this.registerForRecovery
+        ? [
+            {
+              Put: {
+                TableName: this.catalog,
+                Item: { PK: 'PREORDER_REGISTRY#V1', SK: menuId, menuId },
+                ConditionExpression: 'attribute_not_exists(PK)',
+              },
+            },
+          ]
+        : []),
       {
         ConditionCheck: {
           TableName: this.catalog,

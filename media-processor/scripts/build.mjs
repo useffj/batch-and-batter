@@ -4,13 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const linux = process.argv.includes('--linux');
-const out = new URL(linux ? '../out/linux/' : '../out/host/', import.meta.url);
+const shared = process.argv.includes('--shared');
+const name = shared ? 'shared-' : '';
+const out = new URL(
+  '../out/' + name + (linux ? 'linux/' : 'host/'),
+  import.meta.url,
+);
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 const bundle = await build({
   absWorkingDir: root,
-  entryPoints: ['src/handler.ts'],
-  outfile: fileURLToPath(new URL('index.cjs', out)),
+  entryPoints: [shared ? 'src/shared-handler.ts' : 'src/handler.ts'],
+  outfile: fileURLToPath(new URL(shared ? 'index.js' : 'index.cjs', out)),
   bundle: true,
   platform: 'node',
   target: 'node24',
@@ -90,13 +95,15 @@ if (!linux || (process.platform === 'linux' && process.arch === 'x64')) {
     process.execPath,
     [
       '-e',
-      "const {handler}=require('./index.cjs'); const sharp=require('sharp'); if(typeof handler!=='function'||sharp.versions.sharp!=='0.35.5')throw Error(); sharp({create:{width:480,height:480,channels:3,background:'white'}}).webp().toBuffer().catch(()=>process.exit(1));",
+      "const {handler}=require('./" +
+        (shared ? 'index.js' : 'index.cjs') +
+        "'); const sharp=require('sharp'); if(typeof handler!=='function'||sharp.versions.sharp!=='0.35.5')throw Error(); sharp({create:{width:480,height:480,channels:3,background:'white'}}).webp().toBuffer().catch(()=>process.exit(1));",
     ],
     { cwd: fileURLToPath(out), stdio: 'inherit' },
   );
 }
 await writeFile(
-  new URL('../out/build-evidence.json', import.meta.url),
+  new URL('../out/' + name + 'build-evidence.json', import.meta.url),
   JSON.stringify(
     {
       target: linux ? 'linux/x64' : process.platform + '/' + process.arch,
@@ -112,7 +119,9 @@ await writeFile(
 console.log('Artifact directory: ' + fileURLToPath(out));
 await rm(
   new URL(
-    linux ? '../out/processor-linux-x64.zip' : '../out/processor-host.zip',
+    '../out/' +
+      name +
+      (linux ? 'processor-linux-x64.zip' : 'processor-host.zip'),
     import.meta.url,
   ),
   { force: true },
@@ -123,7 +132,7 @@ execFileSync(
     '-c',
     `import pathlib,zipfile
 root=pathlib.Path('.')
-out=pathlib.Path('../${linux ? 'processor-linux-x64.zip' : 'processor-host.zip'}')
+out=pathlib.Path('../${name + (linux ? 'processor-linux-x64.zip' : 'processor-host.zip')}')
 with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
  for p in sorted(root.rglob('*')):
   if p.is_file():

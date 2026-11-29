@@ -19,6 +19,8 @@ export interface PreorderPaymentProvider {
     deadline: string;
   }): Promise<ProviderOutcome>;
   retrieve(intentId: string): Promise<ProviderOutcome>;
+  // Explicit financial progression; canonical retrieval itself stays read-only.
+  advance?(intentId: string): Promise<ProviderOutcome>;
   refund(input: {
     commandKey: string;
     intentId: string;
@@ -128,7 +130,9 @@ export class PreorderPayments {
   async reconcile(menuId: string, orderId: string) {
     let o = await this.orders.order(menuId, orderId);
     if (!o?.intentId) return fail('PAYMENT_NOT_BOUND');
-    const evidence = await this.provider.retrieve(o.intentId);
+    const evidence = this.provider.advance
+      ? await this.provider.advance(o.intentId)
+      : await this.provider.retrieve(o.intentId);
     if (evidence.completedAt && Date.parse(evidence.completedAt) > this.now())
       return fail('PROVIDER_TIME_INVALID');
     // A canonical terminal observation prevents stale webhooks from reversing a refund.

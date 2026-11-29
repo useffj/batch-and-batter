@@ -516,3 +516,28 @@
     font-size: 12px;
   }
 }
+
+.order-confirmation .success-check {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin: 1rem 0;
+  border: 1px solid #71816d;
+  border-radius: 50%;
+  color: #52634d;
+  font-size: 1.15rem;
+}
+.order-confirmation > h3 {
+  font-size: 1.9rem;
+  line-height: 1.15;
+}
+.confirmation-email {
+  color: #665e54;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.bakery-thanks {
+  margin-top: 1.5rem;
+  font-style: italic;
+}

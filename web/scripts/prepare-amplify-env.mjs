@@ -170,6 +170,22 @@ function prepare() {
     if (!valid) throw new Error('Invalid nonsecret admin SSR configuration.');
     lines.push(`${name}=${value}`);
   }
+  const preorder = process.env.PREORDER_MODE;
+  const preorderKey = process.env.PREORDER_STRIPE_PUBLISHABLE_KEY;
+  if (preorder !== undefined || preorderKey !== undefined) {
+    if (
+      preorder !== 'CONTROLLED_DEV' ||
+      !sharedRequested ||
+      submissionMode !== 'locked' ||
+      process.env.AWS_BRANCH !== shared.AWS_BRANCH ||
+      !/^pk_test_[A-Za-z0-9]+$/.test(preorderKey ?? '')
+    )
+      throw new Error('Invalid nonsecret admin SSR configuration.');
+    lines.push(
+      'PREORDER_MODE=CONTROLLED_DEV',
+      'PREORDER_STRIPE_PUBLISHABLE_KEY=' + preorderKey,
+    );
+  }
   // Exclusive creation prevents silently overwriting operator-owned local files.
   writeFileSync(resolve('.env.production'), `${lines.join('\n')}\n`, {
     encoding: 'utf8',

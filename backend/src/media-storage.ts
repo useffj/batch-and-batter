@@ -48,6 +48,7 @@ export class S3MediaStorage {
     private client: S3Client,
     config: unknown,
     private now: () => number = Date.now,
+    private lambdaCredentials = false,
   ) {
     this.config = mediaServiceConfigSchema.parse(config);
   }
@@ -56,7 +57,9 @@ export class S3MediaStorage {
       const c = await this.client.config.credentials();
       if (
         !c.sessionToken ||
-        (!c.expiration && !this.config.bucket.includes('-isolated-media-')) ||
+        (!c.expiration &&
+          !this.lambdaCredentials &&
+          !this.config.bucket.includes('-isolated-media-')) ||
         (c.expiration !== undefined &&
           (!Number.isFinite(c.expiration.getTime()) ||
             c.expiration.getTime() <= this.now() + 1000))
@@ -78,6 +81,7 @@ export class S3MediaStorage {
       if (
         !credentials.sessionToken ||
         (!credentials.expiration &&
+          !this.lambdaCredentials &&
           !this.config.bucket.includes('-isolated-media-'))
       )
         throw new Error();

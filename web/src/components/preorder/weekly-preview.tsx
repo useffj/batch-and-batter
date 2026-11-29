@@ -2,8 +2,8 @@
 /* Local evaluation surface. Not imported by any Next route or release bundle. */
 import React, { useEffect, useState, useRef } from 'react';
 import { bagKey, restoreBag, type SavedBag } from '../../lib/preorder/bag';
-import type { Menu, Preorder } from '../../../../backend/src/preorder-domain';
-import type { productionReport } from '../../../../backend/src/preorder-production';
+import type { Menu, Preorder } from '../../lib/preorder/contracts';
+import type { ProductionReport } from '../../lib/preorder/contracts';
 type Snapshot = {
   menu: Menu;
   now: number;
@@ -19,7 +19,7 @@ type Snapshot = {
     warning: boolean;
     paused: boolean;
   };
-  report: ReturnType<typeof productionReport>;
+  report: ProductionReport;
   orders: Preorder[];
 };
 const money = (n: number) =>
