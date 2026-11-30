@@ -30,6 +30,7 @@ export class PreorderControl {
     private db: DynamoDBDocumentClient,
     private table: string,
     private now = Date.now,
+    private scope?: { menuId: string; runId: string },
   ) {}
   async read() {
     const raw = (
@@ -50,6 +51,8 @@ export class PreorderControl {
     if (
       !c ||
       !c.enabled ||
+      (this.scope !== undefined &&
+        (c.menuId !== this.scope.menuId || c.runId !== this.scope.runId)) ||
       c.menuId !== menuId ||
       c.recipient !== recipient ||
       (subject !== undefined && c.subject !== subject) ||

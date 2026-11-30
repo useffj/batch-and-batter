@@ -6,34 +6,46 @@ The candidate connects shared Products and photographs, weekly menus, a bag that
 
 ## Candidate and local evidence
 
-Operation: `4e6b92d9-040f-4bbe-b837-e2e27918700a`. Branch: `codex/hosted-preorder-release-20261129`. The accompanying manifest records the final commit, bytes and exact S3 keys. Nothing has been uploaded.
+Operation: `90582e20-2a83-4158-b04c-ffb8061d9671`. Branch: `codex/hosted-preorder-release-20261129`. The accompanying manifest records the final commit, bytes and exact S3 keys. Nothing has been uploaded.
 
 | Artifact                         | SHA-256                                                            |
 | -------------------------------- | ------------------------------------------------------------------ |
-| `preorder-api.zip`               | `25f4b896f07ad59cd71e4ae983c956ec166d2b28d4ac6839800d022da63e110e` |
-| `preorder-worker.zip`            | `04868fa960a54957314195b6ba1c0b2620b1c2d373799295d34b2e9e21a98836` |
+| `preorder-api.zip`               | `627b2d771cb3921369b53b60613f3d8c632c9159a4f4f567cc299cf739198a32` |
+| `preorder-worker.zip`            | `2d2045815e5d5c6b5d932403f755d431da666fe50924d93b2cda374182b1424e` |
 | `shared-media-processor.zip`     | `991b55292757638cdfc6e812cc8c1a84d4b0a3c5997ed51c10435b3048cc3a27` |
-| `preorder.template.json`         | `add8adb67619950e5596f31c10bd8aba83dfd1012a7a1d5341f0f006ca39498f` |
-| `restricted-frontend-source.zip` | `243f660829a426e5848e516a2c49ae12ab10ff32cb126487c45b4af96aba65a2` |
+| `preorder.template.json`         | `23b03e468321eed5cffc8c0efe20203762f853f5aa94aee66a242359e080b92d` |
+| `restricted-frontend-source.zip` | `ca4b4174d79a407f987d290e43da4c2ab0ed3ef5f5bb23d7426b47a137c2ef57` |
 
 The frontend ZIP is a source archive, **not an Amplify SSR deployment ZIP**. Amplify will build the same committed source and lockfile on the restricted branch; inspect its resulting hosted artifact and digest during acceptance. A fresh frontend-only extraction passed installation, configuration generation and production build without backend dependencies. Its deliberately nonfunctional build-only publishable key must never be deployed.
 
-| Check                                                                     | Result                                                   |
-| ------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Backend regressions                                                       | 1,183 passed                                             |
-| Existing worker/API artifact checks                                       | 10 + 4 passed                                            |
-| Frontend                                                                  | 643 tests passed; lint, typecheck and build passed       |
-| Media processor                                                           | 26 tests passed; Linux package prepared                  |
-| Hosted payment adapter, disposable local database and simulated providers | 23 scenarios passed                                      |
-| Hosted service with actual local Product/Media/Menu repositories          | 11 scenarios passed                                      |
-| Integrated bakery / aggregate capacity regressions                        | 19 / 19 passed                                           |
-| New infrastructure scope                                                  | 4 tests passed; AWS template validation passed read-only |
-| Current infrastructure regressions                                        | 199 passed                                               |
-| Fresh dependency audits                                                   | Zero known vulnerabilities across all four packages      |
+| Check                                                                     | Result                                                             |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Backend regressions                                                       | 1,188 passed                                                       |
+| Existing worker/API artifact checks                                       | 10 + 4 passed                                                      |
+| Frontend                                                                  | 644 tests passed; lint, typecheck and build passed                 |
+| Media processor                                                           | 26 tests passed; Linux package prepared                            |
+| Hosted payment adapter, disposable local database and simulated providers | 23 passed for each of normal and private schedules                 |
+| Hosted service with actual local Product/Media/Menu repositories          | 11 scenarios passed                                                |
+| Integrated bakery / aggregate capacity regressions                        | 19 / 19 passed                                                     |
+| New infrastructure scope                                                  | 4 local scope tests passed; renewed AWS validation pending sign-in |
+| Current infrastructure regressions                                        | 199 passed                                                         |
+| Fresh dependency audits                                                   | Zero known vulnerabilities across all four packages                |
 
 **Historical limitation:** the full infrastructure suite reports 199 passes and nine failures. Those nine tests reuse a frozen approval for a different, older isolated deployment artifact; the current bundle correctly fails `SOURCE_HASH_MISMATCH`. The guard was not weakened. That closed deployment path is not used here; the separate preorder template and manifest define this release. This report does not claim the entire historical suite is green.
 
 Desktop/mobile storefront, dashboard and confirmation screenshots accompany the release. The local scenario showed three paid cookies, 93 remaining of 96, correct pickup-day production and an awaiting-pickup confirmation. Mobile had no horizontal overflow or broken images. The preview stopped cleanly and its disposable database tables were removed. No local test data is packaged for deployment.
+
+## Tonight’s private deadline adaptation
+
+This candidate supersedes the unexecuted Wednesday proposal. The original implementation cannot publish a Sunday menu: its normal validator requires Monday opening and Wednesday 9 PM closing. The smallest safe adaptation is a **separate, default-disabled deployment setting**, accepted only by the locked private DEV handlers. It binds one menu ID, run ID and exact opening/closing instants. No HTTP input, dashboard field or public setting can supply an override.
+
+The stored synthetic menu carries an explicit private-acceptance marker and retains its normal weekly schedule for validation. The ordinary menu parser rejects it; the private parser requires the exact configured identity and times and still validates Products, Friday/Saturday pickup and the underlying Wednesday rule. The test interval is at most two hours, with a whole-second cutoff compatible with provider timestamps. Changing the week, menu, run or deadline fails closed. Future menus do not inherit the exception, and the configured menu cannot be republished as a new week.
+
+For this operation the exact `AcceptanceSchedule` parameter is in `release-config.json`. It opens at `2026-11-30T05:15:00.000Z` and closes at `2026-11-30T06:00:00.000Z`. The admission control uses the same menu/run and expires at `2026-11-30T06:10:00.000Z`, allowing a ten-minute period to prove that the menu deadline independently rejects checkout. Disable it manually after that proof; it also expires automatically. Retain the expired configuration to read/reconcile this run’s records; it cannot reopen the menu. The bakery’s production rule remains **Wednesday, 9 PM America/Denver**. No system clock changes or hosted clock controls are introduced.
+
+A disposable-database test used unmodified `Date.now`, waited through a real short cutoff, and passed ten checks: publication, exact binding, stale/new checkout rejection, crossing the deadline during an awaited control read, no provider creation after closing, safe replay, no reopening through pause/resume or added capacity, and run mismatch rejection. The payment suite separately passed 23 scenarios against both the ordinary schedule and the private synthetic schedule. UI labels display the private cutoff and continue identifying the regular Wednesday rule.
+
+The only cloud-template difference from the prior proposal is the default-empty `AcceptanceSchedule` parameter passed to the two new preorder functions. Resource count, roles, IAM policies, routes, media processor and all accepted legacy resources are unchanged. API/worker/frontend/template hashes have changed; the new manifest and staging policy replace the old ones. The revised template passed local scope checks; read-only AWS validation could not run because SSO expired and must precede change-set creation during the approved window.
 
 ## Fresh accepted baseline
 
@@ -92,7 +104,7 @@ Only the new worker can read the existing restricted test payment key and new we
 
 The separate `WEEKLY_PREORDER_V1` financial contract does not loosen legacy Cart/Drop validation. It verifies actual Stripe account, test mode, manual capture, USD, authoritative amount and menu/order/quote identities. Durable create/capture/cancel/refund commands preserve idempotency keys; ambiguous responses do not create a replacement payment or release capacity. Retry dispatch stops before the provider's idempotency retention boundary. Holds release only on canonical failure/cancellation/full-refund evidence.
 
-Admission is checked atomically with capacity commitment: one owner, menu, run and recipient, maximum two-hour window. Bags and quotes never reserve capacity. The Wednesday 9 PM Denver deadline and control record are checked immediately before capture. Pause blocks new admission; existing attempts retain recovery obligations. Only paid orders count toward production; unresolved attempts remain separate holds.
+Admission is checked atomically with capacity commitment: one owner, menu, run and recipient, maximum two-hour window. Bags and quotes never reserve capacity. The menu’s authoritative deadline and control record are checked immediately before capture. Ordinary menus still require Wednesday 9 PM Denver; the one private synthetic menu uses its explicitly bound cutoff. Pause blocks new admission; existing attempts retain recovery obligations. Only paid orders count toward production; unresolved attempts remain separate holds.
 
 A successful capture response observed before cutoff proves on-time payment. Otherwise recovery needs authenticated provider event-time evidence; a late polling timestamp alone is not late-payment proof. Event times have second precision. Event-history pagination and per-order recovery progress persist across scheduled runs. Late successes follow the full-refund path; ambiguous partial refunds retain capacity. These paths passed local simulated-provider tests; actual provider permissions remain a hosted gate. Sources: [Stripe event objects](https://docs.stripe.com/api/events/object), [event listing](https://docs.stripe.com/api/events/list), [idempotent requests](https://docs.stripe.com/api/idempotent_requests).
 
@@ -113,15 +125,15 @@ Only paid orders create confirmations. Durable send state prevents automatic dup
 
 ## Proposed window and synthetic limits
 
-**Wednesday, December 2, 2026, 7:30–9:30 PM MST** (`2026-12-03T02:30:00Z`–`04:30:00Z`). This permits checking the real Wednesday cutoff without a hosted clock override. The proposed staging policy uses these exact times; another window requires updating it before execution.
+**Sunday, November 29, 2026, 9:30–11:30 PM MST** (`2026-11-30T04:30:00Z`–`06:30:00Z`). The private synthetic menu opens at **10:15 PM** and closes at **11 PM** tonight, using the real server clock and ordinary checkout/capture deadline comparisons. The proposed staging policy uses these exact times; another window requires updating it before execution.
 
-Pause other Codex deployments, AWS changes and Catalog edits. Read-only checks can precede the window; manual release/test/cleanup mutations must remain inside it. Reserve the last 30 minutes for closeout/recovery. Do not start the frontend release after 8 PM or a new test after 8:50 PM. If setup/sign-ins cannot finish in time, keep admission closed and report the gap; do not compress recovery or improvise another deployment.
+Pause other Codex deployments, AWS changes and Catalog edits. Read-only checks can precede the window; manual release/test/cleanup mutations must remain inside it. Reserve the last 30 minutes for closeout/recovery. Do not start the frontend release after 10 PM or a new payment attempt after 10:50 PM. If setup/sign-ins cannot finish in time, keep admission closed and report the gap; do not compress recovery or improvise another deployment.
 
 `acceptance-record-scope.json` fixes the proposed limits:
 
 - Three synthetic Product slugs: `dev-weekly-20261129-chocolate`, `dev-weekly-20261129-cream`, `dev-weekly-20261129-lemon`. Retain Product/slug-owner/creation-receipt records. Never reuse or edit existing bakery Products.
 - At most four illustrative photo uploads, with their metadata, receipts and staging/approved objects. Test replacement, arrangement and primary choice only on new synthetic Products.
-- One menu for November 30–December 6: Monday opening, Wednesday December 2 at 9 PM Denver closing, example Friday/Saturday 1–3 PM pickup, three illustrative $6 flavors. These are not production business settings.
+- One private synthetic menu `01M8N9FED44ZENSE5VEHTJSWBR`, with ordering from Sunday November 29 at 10:15 PM to 11 PM MST. Its underlying normal weekly schedule remains November 30–December 6, Wednesday December 2 at 9 PM Denver closing, with example Friday/Saturday 1–3 PM pickup and three illustrative $6 flavors. These are not production business settings.
 - At most 12 checkout attempts, eight successful Stripe TEST charges, $100 total test charges, and eight emails solely to `hello@batchandbatter.com`. Refund/cancel only this run's intents as needed. Retain order, quote, capacity, command, email and recovery records; no business-record deletion.
 - One unprivileged user `dev-preorder-nonadmin-20261129`, created without invitation email/admin membership; delete and verify absence before closeout. One private owner administrator sign-in; private Stripe authentication if needed. Never request credentials in chat.
 
@@ -129,14 +141,14 @@ These are operator-enforced run limits in addition to application owner/menu/tim
 
 ## Hosted execution and acceptance
 
-1. Confirm authorization/exclusivity, AWS identity, active jobs, branch heads/settings, stack events, function hashes/configuration, permissions, routes, fence and business records. Recheck SES/Stripe prerequisites. Stop on conflict or unexplained mutation.
+1. Confirm authorization/exclusivity, renew private AWS sign-in, validate the revised template, then verify AWS identity, active jobs, branch heads/settings, stack events, function hashes/configuration, permissions, routes, fence and business records. Recheck SES/Stripe prerequisites and verify the designated menu/control keys do not already belong to another run. Stop on conflict or unexplained mutation.
 2. Upload/read back the five artifacts; record versions. Bind the existing owner's subject and approved configuration. Inspect the actual CloudFormation change set/IAM; install once with admission absent/closed. Verify installed hashes, permissions, invocation restrictions and preserved fence.
 3. Apply approved CORS and verify real image upload/derivatives on AWS. Verify both SES mailboxes. Create the dedicated Stripe TEST endpoint/secret; check restricted-key capabilities and matching publishable key privately. A missing capability is a blocker, not permission to broaden an existing key.
 4. Deploy the restricted frontend once. Verify Basic Authentication, owner login, no anonymous access, nonadministrator HTTP 403, CSRF, no hosted simulator/clock controls or exposed secrets, and unchanged public Job 10. Capture the actual hosted artifact/digest.
 5. Capture fresh consistent Catalog/Commerce baselines immediately before writing. Create synthetic Products/photos; configure, preview and privately publish one menu at capacity 96. Verify the bag leaves all 96 available. Open the scoped control only after payment/email prerequisites pass.
 6. Complete an actual test-card order; verify confirmation and inbox receipt, items/totals/pickup, paid-only production by flavor/day, CSV and order detail. Mark collected and verify current status. Repeat/retry checkout and prove one original payment.
 7. Exercise a decline, an authentication-required card and concurrent checkout for the remaining capacity. Safely lower the adjustable limit for the capacity test, then restore 96; never below committed capacity. Verify the exact fully-booked copy, pause/resume and unresolved-versus-paid reporting.
-8. Exercise lost browser response/retry and delayed delivery/replay of an event from the new endpoint/run only. Canonical recovery must not double-count or resend. Deliberately forced provider transport ambiguity and late-capture/refund remain locally proven unless actually exercised on Stripe; do not claim synthetic faults occurred remotely. At 9 PM verify rejection and no capture despite a stale bag. No hosted fake clock/payment endpoint exists.
+8. Exercise lost browser response/retry and delayed delivery/replay of an event from the new endpoint/run only. Canonical recovery must not double-count or resend. Deliberately forced provider transport ambiguity and late-capture/refund remain locally proven unless actually exercised on Stripe; do not claim synthetic faults occurred remotely. At 11 PM verify HTTP rejection from a new checkout using a previously obtained quote/stale bag, unchanged capacity and no new Stripe intent/capture. Keep the separate admission gate valid until 11:10 PM during this check so the result proves menu-deadline enforcement rather than gate expiration. Existing-attempt replay remains readable and cannot create another charge. No hosted fake clock/payment endpoint exists.
 9. Close admission, pause the new menu, retain the three Products inactive and all audit records, remove temporary staging policy and delete temporary user. Verify cleanup, outcomes, final routes/resources, and every pre-existing Catalog/Commerce record against baseline. Account separately for expected expiry checkpoints. Report and close the exclusive window.
 
 The scheduler/webhook remain available after admission closes **only to reconcile already-admitted test attempts**, including necessary cancellation/refund and queued confirmation to the approved inbox. This narrow continuing recovery is included in the proposed authorization; it cannot create checkouts or capture after the deadline/control expires. Preserve it while any attempt is uncertain.
@@ -151,7 +163,7 @@ Do not use manual static hosting for a downloaded SSR artifact, force-reset repo
 
 ## Remaining gates, participation and costs
 
-**Hosted gates:** actual change-set/IAM review, restricted Stripe key/account/publishable-key verification, webhook setup, Linux Sharp execution, private authentication, SES verification, inbox receipt and the full hosted scenario. These are not already-passed local results. Current local tests reveal no known implementation blocker. Commercial launch remains separate.
+**Hosted gates:** renew expired AWS SSO, revalidate this revised template and fresh baseline, actual change-set/IAM review, restricted Stripe key/account/publishable-key verification, webhook setup, Linux Sharp execution, private authentication, SES verification, inbox receipt and the full hosted scenario. These are not already-passed local results. Current local tests reveal no known implementation blocker. Commercial launch remains separate.
 
 **Owner during DEV acceptance:** approve scope/window and pause other changes; complete private AWS/admin/Stripe sign-in if needed; click both SES verification links; complete the test-card flow and confirm inbox receipt. Actual cookie photos are not needed for this controlled test.
 
@@ -161,6 +173,6 @@ Do not use manual static hosting for a downloaded SSR artifact, force-reset repo
 
 ## Consolidated authorization request
 
-Approve this exact candidate for **December 2, 2026, 7:30–9:30 PM MST**, with exclusive activity; five create-only uploads; reviewed 24-resource stack; CORS-only change; restricted-branch source publication/deployment; one Stripe TEST webhook/secret; mailbox verification and bounded confirmations; specified synthetic records/temporary user; scoped test admission and narrow continuing recovery; cleanup and bounded Job 7 restoration.
+Approve this exact candidate for **Sunday November 29, 2026, 9:30–11:30 PM MST**, with exclusive activity; five create-only uploads; reviewed 24-resource stack with the one-menu private schedule; CORS-only change; restricted-branch source publication/deployment; one Stripe TEST webhook/secret; mailbox verification and bounded confirmations; specified synthetic records/temporary user; scoped test admission and narrow continuing recovery; cleanup and bounded Job 7 restoration.
 
 Real payments, public deployment/menu publication, DNS changes, SES production access, existing bakery-data edits and infrastructure retirement remain excluded. Repeat critical checks at window opening and stop immediately on a stated condition.

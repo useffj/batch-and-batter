@@ -126,7 +126,15 @@ export const menuSchema = z
         message: 'Configure Friday and Saturday pickup windows',
       });
   });
-export type Menu = z.infer<typeof menuSchema>;
+export type Menu = z.infer<typeof menuSchema> & {
+  // Only the separately configured private acceptance parser accepts this marker.
+  acceptance?: {
+    kind: 'PRIVATE_ACCEPTANCE';
+    runId: string;
+    weeklyOpensAt: string;
+    weeklyClosesAt: string;
+  };
+};
 export const capacitySchema = z
   .strictObject({
     menuId: idSchema,

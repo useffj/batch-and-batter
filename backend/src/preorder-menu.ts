@@ -12,6 +12,11 @@ import {
 import { MediaRepository } from './media-repository';
 import { mediaKeys } from './media-contract';
 import { catalogKeys } from './keys';
+import {
+  acceptanceMenu,
+  parsePreorderMenu,
+  type AcceptanceSchedule,
+} from './preorder-acceptance';
 import { idSchema } from './domain';
 import {
   menuSchema,
@@ -41,6 +46,7 @@ export class PreorderMenus {
     private commerce: string,
     private now = Date.now,
     private registerForRecovery = false,
+    private acceptance?: AcceptanceSchedule,
   ) {
     this.products = new ProductIntegrity(db, catalog);
     this.media = new MediaRepository(db, catalog, now);
@@ -76,6 +82,12 @@ export class PreorderMenus {
   }
   async save(input: unknown, expectedRevision: number, extra: Actions = []) {
     const d = preorderDraftSchema.parse(input);
+    if (
+      this.acceptance &&
+      (d.menuId !== this.acceptance.menuId ||
+        d.monday !== this.acceptance.monday)
+    )
+      return fail('PRIVATE_MENU_SCOPE_MISMATCH');
     if (d.state !== 'DRAFT' || d.revision !== expectedRevision + 1)
       return fail('INVALID_DRAFT_REVISION');
     const old = await this.draft(d.menuId);
@@ -185,7 +197,7 @@ export class PreorderMenus {
         instructions: d.instructions,
       })),
     });
-    return { menu, checks };
+    return { menu: acceptanceMenu(menu, this.acceptance), checks };
   }
   async preview(menuId: string) {
     const d = await this.draft(menuId);
@@ -196,8 +208,9 @@ export class PreorderMenus {
     const d = await this.draft(menuId);
     if (!d) return fail('DRAFT_NOT_FOUND');
     if (d.state === 'PUBLISHED')
-      return menuSchema.parse(
+      return parsePreorderMenu(
         (({ PK, SK, ...v }) => v)((await this.get(menuKey(menuId)))!),
+        this.acceptance,
       );
     if (d.revision !== revision) return fail('REVISION_CONFLICT');
     const { menu, checks } = await this.prepare(d);
@@ -286,7 +299,10 @@ export class PreorderMenus {
     } catch (e) {
       const saved = await this.get(menuKey(menuId));
       if (saved && (await this.draft(menuId))?.state === 'PUBLISHED')
-        return menuSchema.parse((({ PK, SK, ...value }) => value)(saved));
+        return parsePreorderMenu(
+          (({ PK, SK, ...value }) => value)(saved),
+          this.acceptance,
+        );
       throw e;
     }
     return menu;

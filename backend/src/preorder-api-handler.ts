@@ -72,6 +72,8 @@ export async function handler(e: ApiEvent) {
         if (result.error) throw new PreorderError(result.error);
         return result.value;
       },
+      Date.now,
+      c.acceptance,
     );
     if (path.startsWith('image/')) {
       const parts = path.split('/');

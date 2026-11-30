@@ -22,6 +22,10 @@ import {
 import { preorderDraftSchema } from './preorder-menu-domain';
 import { productionReport, productionCsv } from './preorder-production';
 import { devPricing, hostedNames } from './preorder-hosted-config';
+import {
+  parsePreorderMenu,
+  type AcceptanceSchedule,
+} from './preorder-acceptance';
 export async function publicPreorder(orders: PreorderRepository, o: Preorder) {
   const { accessHash, fingerprint, providerEventId, intentId, ...safe } = o;
   const confirmation = await orders.confirmation(o.quote.menuId, o.orderId);
@@ -48,6 +52,7 @@ export class HostedPreorderService {
     private subject: string,
     private invokePayment: (action: string, body: unknown) => Promise<unknown>,
     private now = Date.now,
+    private acceptance?: AcceptanceSchedule,
   ) {
     this.orders = new PreorderRepository(
       db,
@@ -55,7 +60,10 @@ export class HostedPreorderService {
       hostedNames.commerce,
       devPricing,
       now,
-      { confirmationDelivery: 'PENDING' },
+      {
+        confirmationDelivery: 'PENDING',
+        parseMenu: (raw) => parsePreorderMenu(raw, acceptance),
+      },
     );
     this.menus = new PreorderMenus(
       db,
@@ -63,6 +71,7 @@ export class HostedPreorderService {
       hostedNames.commerce,
       now,
       true,
+      acceptance,
     );
     this.media = new PreorderMedia(
       db,
@@ -87,7 +96,10 @@ export class HostedPreorderService {
     const pointer = await this.draftPointer();
     if (pointer) {
       const existing = await this.menus.draft(pointer.menuId);
+      if (this.acceptance && pointer.menuId !== this.acceptance.menuId)
+        throw Error('PRIVATE_MENU_SCOPE_MISMATCH');
       if (existing?.state === 'DRAFT') return existing;
+      if (this.acceptance) throw Error('PRIVATE_MENU_ALREADY_PUBLISHED');
     }
     const today = localParts(new Date(this.now()).toISOString()).date;
     const weekday = new Date(today + 'T12:00:00Z').getUTCDay();
@@ -99,7 +111,8 @@ export class HostedPreorderService {
       if (monday <= localParts(m.opensAt).date)
         monday = dayAfter(localParts(m.opensAt).date, 7);
     }
-    const menuId = generateUlid();
+    if (this.acceptance) monday = this.acceptance.monday;
+    const menuId = this.acceptance?.menuId ?? generateUlid();
     const draft = await this.menus.save(
       {
         menuId,
@@ -148,6 +161,7 @@ export class HostedPreorderService {
             )
           : 'UNPUBLISHED',
         now: this.now(),
+        acceptanceSchedule: this.acceptance ?? null,
       };
     if (path === 'admin/state') {
       const snapshot = menu
@@ -190,6 +204,7 @@ export class HostedPreorderService {
             ? availability(menu, snapshot.capacity, this.now())
             : 'UNPUBLISHED',
         now: this.now(),
+        acceptanceSchedule: this.acceptance ?? null,
         report: productionReport(snapshot?.orders ?? []),
         orders: await Promise.all(
           (snapshot?.orders ?? []).map((o) => publicPreorder(this.orders, o)),

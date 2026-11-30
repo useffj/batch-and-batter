@@ -20,6 +20,7 @@ import { secretLoader, paymentIdentity } from './payment-runtime';
 import { bagSchema, PreorderError } from './preorder-domain';
 import { customerSchema } from './payment-domain';
 import { idSchema } from './domain';
+import { parsePreorderMenu } from './preorder-acceptance';
 const ssm = new SSMClient({ region: 'us-east-2', maxAttempts: 1 });
 const loadKey = secretLoader(
   ssm,
@@ -68,7 +69,7 @@ export async function handler(
   const db = DynamoDBDocumentClient.from(client, {
     marshallOptions: { removeUndefinedValues: true },
   });
-  const control = new PreorderControl(db, c.operations);
+  const control = new PreorderControl(db, c.operations, Date.now, c.acceptance);
   const orders = new PreorderRepository(
     db,
     c.catalog,
@@ -77,6 +78,7 @@ export async function handler(
     Date.now,
     {
       confirmationDelivery: 'PENDING',
+      parseMenu: (raw) => parsePreorderMenu(raw, c.acceptance),
       admission: (menuId, email) => control.admission(menuId, email, c.owner),
     },
   );

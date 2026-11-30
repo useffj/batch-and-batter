@@ -7,6 +7,12 @@ export type Menu = {
   opensAt: string;
   closesAt: string;
   timezone: 'America/Denver';
+  acceptance?: {
+    kind: 'PRIVATE_ACCEPTANCE';
+    runId: string;
+    weeklyOpensAt: string;
+    weeklyClosesAt: string;
+  };
   products: {
     productId: string;
     name: string;

@@ -29,6 +29,11 @@
     "EmailSubject": {
       "Type": "String"
     },
+    "AcceptanceSchedule": {
+      "Type": "String",
+      "Default": "",
+      "MaxLength": 1024
+    },
     "ApiKey": {
       "Type": "String",
       "AllowedPattern": "api-releases/[a-f0-9-]{36}/[a-f0-9]{64}\\.zip"
@@ -514,6 +519,9 @@
             },
             "PREORDER_EMAIL_RECIPIENT": {
               "Ref": "EmailRecipient"
+            },
+            "PREORDER_ACCEPTANCE_SCHEDULE": {
+              "Ref": "AcceptanceSchedule"
             }
           }
         },
@@ -604,6 +612,9 @@
             },
             "PREORDER_EMAIL_RECIPIENT": {
               "Ref": "EmailRecipient"
+            },
+            "PREORDER_ACCEPTANCE_SCHEDULE": {
+              "Ref": "AcceptanceSchedule"
             },
             "STRIPE_ENVIRONMENT": "dev",
             "STRIPE_ACCOUNT_ID": "acct_1UL8LdDz3QSwRsAl",

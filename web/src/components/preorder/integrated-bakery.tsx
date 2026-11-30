@@ -26,7 +26,12 @@ export type Order = Omit<Preorder, 'accessHash' | 'fingerprint'> & {
   confirmation?: Receipt;
   fulfillment?: { status: string; at: string };
 };
-type Shop = { menu: Menu | null; status: string; now: number };
+type Shop = {
+  menu: Menu | null;
+  status: string;
+  now: number;
+  acceptanceSchedule?: { opensAt: string; closesAt: string } | null;
+};
 type State = Shop & {
   draft: PreorderDraft | null;
   products: (CatalogProduct & { photos: { mediaId: string; alt: string }[] })[];
@@ -77,6 +82,27 @@ const hour = (s: string) =>
     minute: '2-digit',
     timeZone: 'UTC',
   }).format(new Date('2000-01-01T' + s + ':00Z'));
+const instantLabel = (instant: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'America/Denver',
+    timeZoneName: 'short',
+  }).format(new Date(instant));
+export function orderingDeadlineLabel(menu: Menu | null, closed: boolean) {
+  if (menu?.acceptance)
+    return (
+      (closed
+        ? 'Private test orders closed '
+        : 'Private test order deadline: ') + instantLabel(menu.closesAt)
+    );
+  return closed
+    ? 'Orders closed Wednesday at 9 PM'
+    : 'Order by Wednesday at 9 PM';
+}
 const noticeText =
   'This product was produced in a home kitchen that is not subject to state licensure or inspection. This product is not intended for resale.';
 const copy: Record<string, [string, string]> = {
@@ -268,7 +294,7 @@ function BakeryView() {
             PAYMENTS_PENDING:
               'Other payments are using the remaining availability. Please check back.',
             PAUSED: 'Ordering is temporarily paused.',
-            CLOSED: 'The Wednesday ordering deadline has passed.',
+            CLOSED: 'The ordering deadline for this menu has passed.',
             SELECT_THREE_TO_FIVE_FLAVORS:
               'Choose three to five flavors before previewing or publishing.',
             PRODUCT_PHOTOGRAPH_REQUIRED:
@@ -413,7 +439,15 @@ function BakeryView() {
     );
   const menu = preview ?? shop.menu,
     status = preview ? 'OPEN' : shop.status,
-    hero = copy[status] ?? copy.UNPUBLISHED,
+    hero =
+      menu?.acceptance && status === 'NOT_OPEN'
+        ? [
+            copy.NOT_OPEN[0],
+            'This private test menu opens ' + instantLabel(menu.opensAt) + '.',
+          ]
+        : menu?.acceptance && status === 'CLOSED'
+          ? [copy.CLOSED[0], 'The private ordering window has ended.']
+          : (copy[status] ?? copy.UNPUBLISHED),
     count = bag?.items.reduce((n, i) => n + i.quantity, 0) ?? 0,
     subtotal =
       bag?.items.reduce(
@@ -601,6 +635,14 @@ function BakeryView() {
           </a>
         </div>
       )}
+      {data.acceptanceSchedule && (
+        <div className="notice" inert={bagOpen}>
+          <strong>Private acceptance menu.</strong> Opens{' '}
+          {instantLabel(data.acceptanceSchedule.opensAt)}. Closes{' '}
+          {instantLabel(data.acceptanceSchedule.closesAt)}. The bakery&apos;s
+          regular deadline remains Wednesday at 9 PM Denver time.
+        </div>
+      )}
       <header className="masthead" inert={bagOpen}>
         <Brand />
         {view === 'Storefront' ? (
@@ -666,9 +708,7 @@ function BakeryView() {
                 )}
                 <div className="schedule">
                   <span>
-                    {status === 'CLOSED'
-                      ? 'Orders closed Wednesday at 9 PM'
-                      : 'Order by Wednesday at 9 PM'}
+                    {orderingDeadlineLabel(menu, status === 'CLOSED')}
                   </span>
                   <span>Pickup Friday & Saturday</span>
                   {menu && status === 'NOT_OPEN' && (
@@ -906,6 +946,7 @@ function BakeryView() {
                     key={data.draft.menuId + ':' + data.draft.revision}
                     draft={data.draft}
                     products={data.products}
+                    privateSchedule={!!data.acceptanceSchedule}
                     busy={busy}
                     run={run}
                     save={async (d) => {
@@ -1572,7 +1613,8 @@ function Capacity({
         </button>
       </div>
       <p className="fine">
-        Wednesday at 9 PM Denver time is the final deadline. Increasing capacity
+        The regular bakery deadline is Wednesday at 9 PM Denver time. A private
+        acceptance menu uses its displayed closing time. Increasing capacity
         preserves a manual pause.
       </p>
     </section>
@@ -1632,6 +1674,7 @@ function Production({ data }: { data: State }) {
 function MenuEditor({
   draft,
   products,
+  privateSchedule = false,
   busy,
   run,
   save,
@@ -1641,6 +1684,7 @@ function MenuEditor({
 }: {
   draft: PreorderDraft;
   products: State['products'];
+  privateSchedule?: boolean;
   busy: boolean;
   run: (fn: () => Promise<void>) => Promise<void>;
   save: (d: PreorderDraft) => Promise<void>;
@@ -1761,6 +1805,7 @@ function MenuEditor({
               <input
                 type="date"
                 value={form.monday}
+                disabled={privateSchedule}
                 required
                 onChange={(e) => update('monday', e.target.value)}
               />
@@ -1770,6 +1815,7 @@ function MenuEditor({
               <input
                 type="time"
                 value={form.openingTime}
+                disabled={privateSchedule}
                 required
                 onChange={(e) => update('openingTime', e.target.value)}
               />
@@ -1864,7 +1910,7 @@ function MenuEditor({
             Publish weekly menu
           </button>
         )}
-        {locked && (
+        {locked && !privateSchedule && (
           <button disabled={busy} onClick={() => void run(next)}>
             Prepare next week
           </button>

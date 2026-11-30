@@ -21,6 +21,7 @@ const parameters = {
   EmailRecipient: { Type: 'String' },
   EmailReplyTo: { Type: 'String' },
   EmailSubject: { Type: 'String' },
+  AcceptanceSchedule: { Type: 'String', Default: '', MaxLength: 1024 },
   ...Object.fromEntries(
     ['Api', 'Worker', 'Processor'].flatMap((n) => [
       [
@@ -186,6 +187,7 @@ const common = {
   OPERATIONS_TABLE_NAME: `${prefix}-operations`,
   PREORDER_OWNER_SUB: ref('OwnerSubject'),
   PREORDER_EMAIL_RECIPIENT: ref('EmailRecipient'),
+  PREORDER_ACCEPTANCE_SCHEDULE: ref('AcceptanceSchedule'),
 };
 for (const [id, name, memory, timeout, env] of [
   ['Api', 'preorder-api', 512, 29, common],

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { emailConfigSchema } from './preorder-email';
+import { acceptanceScheduleSchema } from './preorder-acceptance';
 export const hostedNames = {
   region: 'us-east-2',
   catalog: 'batch-and-batter-dev-catalog',
@@ -25,6 +26,11 @@ export function hostedConfig(env: NodeJS.ProcessEnv = process.env) {
     ...hostedNames,
     owner: z.uuid().parse(env.PREORDER_OWNER_SUB),
     recipient: z.email().parse(env.PREORDER_EMAIL_RECIPIENT),
+    acceptance: env.PREORDER_ACCEPTANCE_SCHEDULE
+      ? acceptanceScheduleSchema.parse(
+          JSON.parse(env.PREORDER_ACCEPTANCE_SCHEDULE),
+        )
+      : undefined,
   };
 }
 export function hostedEmailConfig(env: NodeJS.ProcessEnv = process.env) {

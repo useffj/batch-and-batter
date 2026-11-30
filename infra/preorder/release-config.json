@@ -11,7 +11,7 @@
     "sender": "orders@batchandbatter.com",
     "recipient": "hello@batchandbatter.com",
     "replyTo": "support@batchandbatter.com",
-    "subject": "You're on the baking list! 🍪"
+    "subject": "You're on the baking list! \ud83c\udf6a"
   },
   "sharedBucketCors": {
     "CORSRules": [
@@ -34,12 +34,27 @@
       "one recipient",
       "one run ID"
     ],
-    "pricingPolicy": "CONTROLLED_DEV_ZERO_TAX_FEES"
+    "pricingPolicy": "CONTROLLED_DEV_ZERO_TAX_FEES",
+    "proposedOpensAt": "2026-11-30T05:15:00.000Z",
+    "proposedValidUntil": "2026-11-30T06:10:00.000Z"
   },
   "webhook": {
     "url": "https://7otpu9y03a.execute-api.us-east-2.amazonaws.com/preorder/stripe-webhook",
     "apiVersion": "2026-08-26.dahlia",
     "events": ["payment_intent.succeeded"],
     "secretParameter": "/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
+  },
+  "acceptanceSchedule": {
+    "kind": "PRIVATE_ACCEPTANCE",
+    "runId": "90582e20-2a83-4158-b04c-ffb8061d9671",
+    "menuId": "01M8N9FED44ZENSE5VEHTJSWBR",
+    "monday": "2026-11-30",
+    "opensAt": "2026-11-30T05:15:00.000Z",
+    "closesAt": "2026-11-30T06:00:00.000Z"
+  },
+  "proposedDeploymentWindow": {
+    "start": "2026-11-30T04:30:00Z",
+    "end": "2026-11-30T06:30:00Z",
+    "local": "Sunday November 29, 2026, 9:30\u201311:30 PM MST"
   }
 }

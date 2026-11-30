@@ -20,8 +20,20 @@ import {
 import {
   OrderConfirmation,
   confirmationEmailMessage,
+  orderingDeadlineLabel,
   type Order,
 } from '../../components/preorder/integrated-bakery';
+import type { Menu } from './contracts';
+it('labels the private Sunday deadline while preserving the regular Wednesday message', () => {
+  const m = {
+    closesAt: '2026-11-30T06:00:00.000Z',
+    acceptance: { kind: 'PRIVATE_ACCEPTANCE' },
+  } as Menu;
+  expect(orderingDeadlineLabel(m, false)).toContain('Sunday, Nov 29');
+  expect(orderingDeadlineLabel(m, false)).toContain('11:00 PM MST');
+  expect(orderingDeadlineLabel(m, true)).toContain('orders closed');
+  expect(orderingDeadlineLabel(null, false)).toBe('Order by Wednesday at 9 PM');
+});
 const config = {
   PREORDER_MODE: 'CONTROLLED_DEV',
   ADMIN_ORIGIN: PREORDER_ORIGIN,

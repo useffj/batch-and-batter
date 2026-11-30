@@ -50,6 +50,7 @@ export class PreorderRepository {
     private now = Date.now,
     private options: {
       confirmationDelivery?: 'LOCAL_OUTBOX' | 'PENDING';
+      parseMenu?: (input: unknown) => Menu;
       admission?: (
         menuId: string,
         email: string,
@@ -67,7 +68,7 @@ export class PreorderRepository {
     const r = await this.get(this.catalog, key(id, 'MENU'));
     if (!r) return fail('MENU_UNAVAILABLE');
     const { PK, SK, ...v } = r;
-    return menuSchema.parse(v);
+    return (this.options.parseMenu ?? menuSchema.parse)(v);
   }
   async capacity(id: string): Promise<Capacity> {
     const r = await this.get(this.commerce, key(id, 'CAPACITY'));
@@ -82,7 +83,7 @@ export class PreorderRepository {
     return v as Preorder;
   }
   async create(menu: Menu, capacity: number) {
-    menu = menuSchema.parse(menu);
+    menu = (this.options.parseMenu ?? menuSchema.parse)(menu);
     const c = capacitySchema.parse({
       menuId: menu.menuId,
       revision: 1,
@@ -190,10 +191,15 @@ export class PreorderRepository {
       pending: c.pending + q.quantity,
     });
     try {
+      const admission = this.options.admission
+        ? await this.options.admission(menu.menuId, customer.email)
+        : [];
+      // Admission may await a consistent control read. Recheck the real deadline
+      // immediately before committing capacity rather than using the earlier time.
+      const currentAvailability = availability(menu, c, this.now());
+      if (currentAvailability !== 'OPEN') return fail(currentAvailability);
       await this.write([
-        ...(this.options.admission
-          ? await this.options.admission(menu.menuId, customer.email)
-          : []),
+        ...admission,
         {
           ConditionCheck: {
             TableName: this.catalog,

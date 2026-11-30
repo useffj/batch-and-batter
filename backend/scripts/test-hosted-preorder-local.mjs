@@ -9,6 +9,8 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { integratedStore } from './integrated-preorder-store.mjs';
 import { PreorderRepository } from '../dist/src/preorder-repository.js';
+import { PreorderMenus } from '../dist/src/preorder-menu.js';
+import { parsePreorderMenu } from '../dist/src/preorder-acceptance.js';
 import { PreorderPayments } from '../dist/src/preorder-payments.js';
 import { PreorderStripe } from '../dist/src/preorder-stripe.js';
 import { PreorderControl, controlKey } from '../dist/src/preorder-control.js';
@@ -55,7 +57,29 @@ try {
     },
     1,
   );
-  const menu = await s.menus.publish(d.menuId, d.revision);
+  const privateSchedule = process.argv.includes('--private-menu')
+    ? {
+        kind: 'PRIVATE_ACCEPTANCE',
+        runId: randomUUID(),
+        menuId: d.menuId,
+        monday: d.monday,
+        opensAt: new Date(now - 1000).toISOString(),
+        closesAt: new Date(
+          Math.floor((now + 3600000) / 1000) * 1000,
+        ).toISOString(),
+      }
+    : undefined;
+  const menus = privateSchedule
+    ? new PreorderMenus(
+        s.db,
+        s.catalog,
+        s.commerce,
+        () => now,
+        false,
+        privateSchedule,
+      )
+    : s.menus;
+  const menu = await menus.publish(d.menuId, d.revision);
   const pricing = {
     policyId: 'CONTROLLED_DEV_ZERO_TAX_FEES',
     calculate: () => ({ taxCents: 0, feeCents: 0 }),
@@ -72,7 +96,7 @@ try {
           version: 1,
           revision: ++controlRevision,
           enabled,
-          runId: randomUUID(),
+          runId: privateSchedule?.runId ?? randomUUID(),
           menuId: menu.menuId,
           subject,
           recipient,
@@ -82,7 +106,12 @@ try {
         },
       }),
     );
-  const control = new PreorderControl(s.db, s.commerce, () => now);
+  const control = new PreorderControl(
+    s.db,
+    s.commerce,
+    () => now,
+    privateSchedule,
+  );
   const orders = new PreorderRepository(
     s.db,
     s.catalog,
@@ -91,6 +120,7 @@ try {
     () => now,
     {
       confirmationDelivery: 'PENDING',
+      parseMenu: (raw) => parsePreorderMenu(raw, privateSchedule),
       admission: (m, e) => control.admission(m, e, subject),
     },
   );
@@ -552,6 +582,7 @@ try {
         pricing,
         () => now,
         {
+          parseMenu: (raw) => parsePreorderMenu(raw, privateSchedule),
           admission: async (m, e) => {
             const checks = await control.admission(m, e, subject);
             await gate(false);
@@ -805,6 +836,7 @@ try {
   console.log(
     JSON.stringify({
       passed: checked,
+      privateMenu: !!privateSchedule,
       creates,
       captures,
       cancels,
