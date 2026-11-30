@@ -84,6 +84,10 @@ test('Stripe keys and email exist only in worker policy; recipient and sender ca
   assert(
     !ssm.Resource.some((a) => a.endsWith('/stripe/webhook-signing-secret')),
   );
+  assert(
+    ssm.Resource.some((a) => a.endsWith('/stripe/preorder-payment-worker-key')),
+  );
+  assert(!ssm.Resource.some((a) => a.endsWith('/stripe/payment-worker-key')));
   const ses = statements.find((p) => p.Action.includes('ses:SendEmail'));
   assert.deepEqual(
     ses.Condition['ForAllValues:StringEquals']['ses:Recipients'],

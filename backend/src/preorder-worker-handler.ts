@@ -24,7 +24,7 @@ import { parsePreorderMenu } from './preorder-acceptance';
 const ssm = new SSMClient({ region: 'us-east-2', maxAttempts: 1 });
 const loadKey = secretLoader(
   ssm,
-  '/batch-and-batter/dev/stripe/payment-worker-key',
+  '/batch-and-batter/dev/stripe/preorder-payment-worker-key',
 );
 const loadWebhook = secretLoader(
   ssm,

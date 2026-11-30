@@ -4,6 +4,8 @@ Prepared November 29, 2026. **Local preparation is complete; hosted installation
 
 The candidate connects shared Products and photographs, weekly menus, a bag that does not reserve capacity, controlled Stripe test checkout, email, paid-only production reports and collection. Capacity defaults to 96 cookies across all flavors. Existing public checkout remains locked. Confirmation uses the requested checkmark and copy; newly paid orders remain awaiting pickup until collected.
 
+**Preflight amendment pending:** the existing Stripe key lacks account/event/refund access. See [Dedicated test-key amendment](STRIPE_KEY_AMENDMENT.md). No cloud mutation has begun; the amended worker/template require separate approval.
+
 ## Candidate and local evidence
 
 Operation: `90582e20-2a83-4158-b04c-ffb8061d9671`. Branch: `codex/hosted-preorder-release-20261129`. The accompanying manifest records the final commit, bytes and exact S3 keys. Nothing has been uploaded.
@@ -11,9 +13,9 @@ Operation: `90582e20-2a83-4158-b04c-ffb8061d9671`. Branch: `codex/hosted-preorde
 | Artifact                         | SHA-256                                                            |
 | -------------------------------- | ------------------------------------------------------------------ |
 | `preorder-api.zip`               | `627b2d771cb3921369b53b60613f3d8c632c9159a4f4f567cc299cf739198a32` |
-| `preorder-worker.zip`            | `2d2045815e5d5c6b5d932403f755d431da666fe50924d93b2cda374182b1424e` |
+| `preorder-worker.zip`            | `c370f6742ebe6a7c2622d008f133a4fd21f1a391aa6bd6deeaf8cae9a18497c3` |
 | `shared-media-processor.zip`     | `991b55292757638cdfc6e812cc8c1a84d4b0a3c5997ed51c10435b3048cc3a27` |
-| `preorder.template.json`         | `23b03e468321eed5cffc8c0efe20203762f853f5aa94aee66a242359e080b92d` |
+| `preorder.template.json`         | `1788382b53de2b3ea7a2e32883676b22e24c4d255bf1b5f5b345526fa75eac72` |
 | `restricted-frontend-source.zip` | `ca4b4174d79a407f987d290e43da4c2ab0ed3ef5f5bb23d7426b47a137c2ef57` |
 
 The frontend ZIP is a source archive, **not an Amplify SSR deployment ZIP**. Amplify will build the same committed source and lockfile on the restricted branch; inspect its resulting hosted artifact and digest during acceptance. A fresh frontend-only extraction passed installation, configuration generation and production build without backend dependencies. Its deliberately nonfunctional build-only publishable key must never be deployed.
@@ -90,7 +92,7 @@ Other explicitly proposed changes:
 
 1. One temporary inline policy on `batch-and-batter-dev-api-artifact-publisher`: create-only upload/read-back of the **five exact manifest keys**, under `api-releases/<operation>/`, with the existing staging KMS key and expiry at the window end. Require `If-None-Match: *`; record VersionIds and independently verify downloaded bytes. Preserve its boundary/unrelated policies; remove only this temporary policy before closeout.
 2. CORS only on the shared media bucket: restricted Amplify origin, `POST`, `content-type`, 300 seconds. Current bucket has no CORS. Preserve encryption, public-access blocks, ownership, policy and notifications; no public-read permission.
-3. One **test-only** Stripe webhook for `payment_intent.succeeded`, API `2026-08-26.dahlia`, at the new route. Store its secret in new SecureString `/batch-and-batter/dev/stripe/preorder-webhook-signing-secret`, using the existing Stripe KMS key. Preserve old endpoint, secret and financial workers. No live keys.
+3. One **test-only** Stripe webhook for `payment_intent.succeeded`, API `2026-08-26.dahlia`, at the new route. Store its secret in new SecureString `/batch-and-batter/dev/stripe/preorder-webhook-signing-secret`, using the existing Stripe KMS key. Preserve old endpoint, secret and financial workers. No live keys. The pending key amendment adds one separate restricted TEST key and SecureString `/batch-and-batter/dev/stripe/preorder-payment-worker-key`; all existing keys/parameters remain unchanged.
 4. Fast-forward only repository branch `admin-dev-3b23b18` to the reviewed `[skip ci]` commit after verifying its expected head. Add only `PREORDER_MODE=CONTROLLED_DEV` and the matching nonsecret `PREORDER_STRIPE_PUBLISHABLE_KEY` to its environment. Preserve accepted administrator settings, Basic Authentication, disabled automatic builds, compute role and `CHECKOUT_SUBMISSION_MODE=locked`. Start one explicit Amplify release. Do not push/deploy `main`.
 5. Specified synthetic records and one controlled-admission record; create/delete one temporary unprivileged Cognito user. Do not change the existing owner account or group membership.
 
@@ -100,7 +102,7 @@ Other explicitly proposed changes:
 
 New database writes are confined to `PREORDER*` and `PRODUCT_MEDIA*`. The API can scan Catalog read-only to list Products; it cannot write existing Product, slug, Drop, legacy order or ledger partitions. Product editing continues through the accepted writer/fence. No database delete permission. Image storage is restricted to Product staging/approved paths and reuses existing processing. Invocations are restricted by route/source or exact-function IAM grants.
 
-Only the new worker can read the existing restricted test payment key and new webhook secret, decrypt those exact parameters or send SES email. Email IAM requires the exact sender and sole recipient. API/processor roles have no Stripe-secret or SES permissions.
+Only the new worker can read the proposed dedicated restricted test payment key and new webhook secret, decrypt those exact parameters or send SES email. Email IAM requires the exact sender and sole recipient. API/processor roles have no Stripe-secret or SES permissions.
 
 The separate `WEEKLY_PREORDER_V1` financial contract does not loosen legacy Cart/Drop validation. It verifies actual Stripe account, test mode, manual capture, USD, authoritative amount and menu/order/quote identities. Durable create/capture/cancel/refund commands preserve idempotency keys; ambiguous responses do not create a replacement payment or release capacity. Retry dispatch stops before the provider's idempotency retention boundary. Holds release only on canonical failure/cancellation/full-refund evidence.
 
@@ -143,7 +145,7 @@ These are operator-enforced run limits in addition to application owner/menu/tim
 
 1. Confirm authorization/exclusivity, renew private AWS sign-in, validate the revised template, then verify AWS identity, active jobs, branch heads/settings, stack events, function hashes/configuration, permissions, routes, fence and business records. Recheck SES/Stripe prerequisites and verify the designated menu/control keys do not already belong to another run. Stop on conflict or unexplained mutation.
 2. Upload/read back the five artifacts; record versions. Bind the existing owner's subject and approved configuration. Inspect the actual CloudFormation change set/IAM; install once with admission absent/closed. Verify installed hashes, permissions, invocation restrictions and preserved fence.
-3. Apply approved CORS and verify real image upload/derivatives on AWS. Verify both SES mailboxes. Create the dedicated Stripe TEST endpoint/secret; check restricted-key capabilities and matching publishable key privately. A missing capability is a blocker, not permission to broaden an existing key.
+3. Apply approved CORS and verify real image upload/derivatives on AWS. Verify both SES mailboxes. Create the dedicated Stripe TEST endpoint/secret; check the dedicated restricted-key capabilities and matching publishable key privately. A missing capability is a blocker, not permission to broaden an existing key.
 4. Deploy the restricted frontend once. Verify Basic Authentication, owner login, no anonymous access, nonadministrator HTTP 403, CSRF, no hosted simulator/clock controls or exposed secrets, and unchanged public Job 10. Capture the actual hosted artifact/digest.
 5. Capture fresh consistent Catalog/Commerce baselines immediately before writing. Create synthetic Products/photos; configure, preview and privately publish one menu at capacity 96. Verify the bag leaves all 96 available. Open the scoped control only after payment/email prerequisites pass.
 6. Complete an actual test-card order; verify confirmation and inbox receipt, items/totals/pickup, paid-only production by flavor/day, CSV and order detail. Mark collected and verify current status. Repeat/retry checkout and prove one original payment.

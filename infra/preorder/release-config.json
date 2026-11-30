@@ -56,5 +56,16 @@
     "start": "2026-11-30T04:30:00Z",
     "end": "2026-11-30T06:30:00Z",
     "local": "Sunday November 29, 2026, 9:30\u201311:30 PM MST"
+  },
+  "stripePaymentKey": {
+    "parameter": "/batch-and-batter/dev/stripe/preorder-payment-worker-key",
+    "mode": "TEST",
+    "permissions": {
+      "Payment Intents": "Write",
+      "Accounts": "Read",
+      "Events": "Read",
+      "Charges and Refunds": "Write"
+    },
+    "preserveExistingKeys": true
   }
 }

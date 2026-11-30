@@ -115,9 +115,10 @@ resources.ApiRole = role('preorder-api', [
     [fn('preorder-worker'), fn('media-processor')],
   ),
 ]);
-const params = ['payment-worker-key', 'preorder-webhook-signing-secret'].map(
-  (n) => arn('ssm', `parameter/batch-and-batter/dev/stripe/${n}`),
-);
+const params = [
+  'preorder-payment-worker-key',
+  'preorder-webhook-signing-secret',
+].map((n) => arn('ssm', `parameter/batch-and-batter/dev/stripe/${n}`));
 resources.WorkerRole = role('preorder-worker', [
   logs('preorder-worker'),
   keys(['GetItem', 'Query', 'ConditionCheckItem'], 'catalog', [

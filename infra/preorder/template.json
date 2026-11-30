@@ -318,7 +318,7 @@
                     "ssm:GetParameter"
                   ],
                   "Resource": [
-                    "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/payment-worker-key",
+                    "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-payment-worker-key",
                     "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
                   ]
                 },
@@ -332,7 +332,7 @@
                     "StringEquals": {
                       "kms:ViaService": "ssm.us-east-2.amazonaws.com",
                       "kms:EncryptionContext:PARAMETER_ARN": [
-                        "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/payment-worker-key",
+                        "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-payment-worker-key",
                         "arn:aws:ssm:us-east-2:302154194958:parameter/batch-and-batter/dev/stripe/preorder-webhook-signing-secret"
                       ]
                     }
