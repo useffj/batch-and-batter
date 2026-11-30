@@ -11,7 +11,7 @@
     "sender": "orders@batchandbatter.com",
     "recipient": "hello@batchandbatter.com",
     "replyTo": "support@batchandbatter.com",
-    "subject": "You're on the baking list! \ud83c\udf6a"
+    "subject": "You're on the baking list!"
   },
   "sharedBucketCors": {
     "CORSRules": [
@@ -35,8 +35,8 @@
       "one run ID"
     ],
     "pricingPolicy": "CONTROLLED_DEV_ZERO_TAX_FEES",
-    "proposedOpensAt": "2026-11-30T05:15:00.000Z",
-    "proposedValidUntil": "2026-11-30T06:10:00.000Z"
+    "proposedOpensAt": "2026-12-01T03:15:00.000Z",
+    "proposedValidUntil": "2026-12-01T04:25:00.000Z"
   },
   "webhook": {
     "url": "https://7otpu9y03a.execute-api.us-east-2.amazonaws.com/preorder/stripe-webhook",
@@ -46,16 +46,16 @@
   },
   "acceptanceSchedule": {
     "kind": "PRIVATE_ACCEPTANCE",
-    "runId": "90582e20-2a83-4158-b04c-ffb8061d9671",
-    "menuId": "01M8N9FED44ZENSE5VEHTJSWBR",
+    "runId": "36829603-e558-4abf-aceb-4fc52748ed11",
+    "menuId": "01M8PYZSGJW5KKT6RZFQ29QR0A",
     "monday": "2026-11-30",
-    "opensAt": "2026-11-30T05:15:00.000Z",
-    "closesAt": "2026-11-30T06:00:00.000Z"
+    "opensAt": "2026-12-01T03:15:00.000Z",
+    "closesAt": "2026-12-01T04:15:00.000Z"
   },
   "proposedDeploymentWindow": {
-    "start": "2026-11-30T04:30:00Z",
-    "end": "2026-11-30T06:30:00Z",
-    "local": "Sunday November 29, 2026, 9:30\u201311:30 PM MST"
+    "start": "2026-12-01T02:30:00Z",
+    "end": "2026-12-01T05:00:00Z",
+    "local": "Monday November 30, 2026, 7:30–10:00 PM MST"
   },
   "stripePaymentKey": {
     "parameter": "/batch-and-batter/dev/stripe/preorder-payment-worker-key",
@@ -67,5 +67,23 @@
       "Charges and Refunds": "Write"
     },
     "preserveExistingKeys": true
+  },
+  "cutoffs": {
+    "frontendStartBefore": "2026-12-01T03:00:00Z",
+    "newPaymentAttemptsBefore": "2026-12-01T04:05:00Z",
+    "deadlineProbeAtOrAfter": "2026-12-01T04:15:00.000Z",
+    "closeAdmissionBy": "2026-12-01T04:25:00.000Z"
+  },
+  "existingInfrastructure": {
+    "reuseStack": "batch-and-batter-dev-weekly-preorder",
+    "expectedResourceCount": 24,
+    "newResources": 0,
+    "replacements": 0,
+    "defaultRecoveryState": "DISABLED",
+    "existingWebhook": "we_1UhMZCDz3QSwRsAl1eVUSr1O",
+    "retainEncryptedTestKey": true,
+    "createNewStripeKey": false,
+    "createNewWebhook": false,
+    "createNewSesIdentities": false
   }
 }

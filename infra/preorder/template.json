@@ -894,7 +894,7 @@
         "FlexibleTimeWindow": {
           "Mode": "OFF"
         },
-        "State": "ENABLED",
+        "State": "DISABLED",
         "Target": {
           "Arn": {
             "Fn::GetAtt": [

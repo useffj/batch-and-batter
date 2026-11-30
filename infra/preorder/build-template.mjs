@@ -344,7 +344,7 @@ resources.RecoverySchedule = {
     GroupName: 'default',
     ScheduleExpression: 'rate(1 minute)',
     FlexibleTimeWindow: { Mode: 'OFF' },
-    State: 'ENABLED',
+    State: 'DISABLED',
     Target: {
       Arn: get('WorkerFunction', 'Arn'),
       RoleArn: get('RecoveryRole', 'Arn'),
@@ -408,5 +408,5 @@ await writeFile(
 console.log(
   'Prepared ' +
     Object.keys(resources).length +
-    ' additions-only CloudFormation resources. No AWS calls.',
+    ' CloudFormation resources. No AWS calls.',
 );

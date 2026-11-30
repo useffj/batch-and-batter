@@ -196,6 +196,61 @@ test('packaged preorder handlers accept Cognito subjects and retain authorizatio
     assert.equal(requests.at(-1), 'DynamoDB_20120810.GetItem');
   });
   await t.test(
+    'malformed subjects and forged administrator claims never reach storage',
+    async () => {
+      const before = requests.length;
+      for (const subject of [
+        '',
+        ' ',
+        'owner',
+        '11111111-2222-7333-2444-55555555555z',
+      ]) {
+        assert.ok([401, 403].includes((await api(event(subject))).statusCode));
+      }
+      for (const patch of [
+        { token_use: 'id' },
+        { username: '' },
+        { 'cognito:groups': ['not-batch-and-batter-admins'] },
+        { 'cognito:groups': 'batch-and-batter-admins,other' },
+      ]) {
+        const request = event(owner);
+        Object.assign(request.requestContext.authorizer.jwt.claims, patch);
+        assert.ok([401, 403].includes((await api(request)).statusCode));
+      }
+      assert.equal(requests.length, before);
+    },
+  );
+  await t.test(
+    'owner request validation rejects malformed input without side effects',
+    async () => {
+      const before = requests.length;
+      const readWithBody = { ...event(owner), body: '{}' };
+      const queryOverride = {
+        ...event(owner),
+        queryStringParameters: { owner: 'another' },
+      };
+      const write = (
+        body,
+        headers = { 'content-type': 'application/json' },
+      ) => {
+        const request = event(owner);
+        request.pathParameters.proxy = 'admin/draft/save';
+        request.requestContext.http.method = 'POST';
+        return { ...request, body, headers };
+      };
+      for (const request of [
+        readWithBody,
+        queryOverride,
+        write('{invalid'),
+        write('{}', { 'content-type': 'text/plain' }),
+        write('x'.repeat(65537)),
+      ]) {
+        assert.notEqual((await api(request)).statusCode, 200);
+      }
+      assert.equal(requests.length, before);
+    },
+  );
+  await t.test(
     'worker rejects a different owner before payment work',
     async () => {
       assert.deepEqual(

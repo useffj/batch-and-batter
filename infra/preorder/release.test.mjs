@@ -98,6 +98,7 @@ test('Stripe keys and email exist only in worker policy; recipient and sender ca
   });
 });
 test('immutable artifact versions, closed legacy admission, restricted invocation and bounded image storage remain required', () => {
+  assert.equal(resources.RecoverySchedule.Properties.State, 'DISABLED');
   assert.equal(template.Parameters.AcceptanceSchedule.Default, '');
   for (const id of ['ApiFunction', 'WorkerFunction'])
     assert.deepEqual(
