@@ -1,5 +1,7 @@
 # Controlled weekly preorder DEV release
 
+**Latest status — November 29, 10:00:29 PM MST:** the approved backend installed, but hosted acceptance stopped on a Cognito identifier validation defect. The exclusive window is closed. See [closeout](HOSTED_PREORDER_CLOSEOUT_20261129.md) and [tested local correction / next acceptance plan](PREORDER_IDENTITY_CORRECTION.md). The original proposal below and its archived hashes remain historical; it does not authorize another deployment.
+
 Prepared November 29, 2026. **Local preparation is complete; hosted installation and acceptance have not occurred.** No deployment, verification email, DNS change, Stripe account call or customer email was performed. This document describes the consolidated approval scope; it does not authorize execution.
 
 The candidate connects shared Products and photographs, weekly menus, a bag that does not reserve capacity, controlled Stripe test checkout, email, paid-only production reports and collection. Capacity defaults to 96 cookies across all flavors. Existing public checkout remains locked. Confirmation uses the requested checkmark and copy; newly paid orders remain awaiting pickup until collected.

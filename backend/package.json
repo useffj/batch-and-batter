@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
-    "test": "npm run build && tsc && node --test dist/test/*.test.js && node --test scripts/artifact.test.mjs && node --test scripts/api-artifact.test.mjs",
+    "test": "npm run build && tsc && node --test dist/test/*.test.js && node --test scripts/artifact.test.mjs && node --test scripts/api-artifact.test.mjs && npm run test:preorder-artifact",
+    "test:preorder-artifact": "node scripts/build-preorder.mjs && node --test scripts/preorder-artifact.test.mjs",
     "seed:dev": "tsc && node dist/tools/seed-dev.js",
     "build:api": "node scripts/build-api.mjs"
   },

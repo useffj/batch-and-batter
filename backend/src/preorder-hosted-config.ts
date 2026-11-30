@@ -24,7 +24,9 @@ export function hostedConfig(env: NodeJS.ProcessEnv = process.env) {
     throw Error('PREORDER_CONFIGURATION_INVALID');
   return {
     ...hostedNames,
-    owner: z.uuid().parse(env.PREORDER_OWNER_SUB),
+    // Cognito subjects are GUID-shaped, but do not require RFC UUID variant bits.
+    // Authorization still compares the authenticated subject to this exact value.
+    owner: z.guid().parse(env.PREORDER_OWNER_SUB),
     recipient: z.email().parse(env.PREORDER_EMAIL_RECIPIENT),
     acceptance: env.PREORDER_ACCEPTANCE_SCHEDULE
       ? acceptanceScheduleSchema.parse(

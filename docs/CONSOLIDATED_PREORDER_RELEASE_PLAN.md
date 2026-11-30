@@ -1,5 +1,7 @@
 # Consolidated weekly preorder release and hosted acceptance plan
 
+**Latest status — November 29, 10:00:29 PM MST:** the approved backend installed, but hosted acceptance stopped on a Cognito identifier validation defect. The exclusive window is closed, the frontend remains undeployed, and no synthetic business/payment records were created. See [closeout](HOSTED_PREORDER_CLOSEOUT_20261129.md) and [tested local correction / next acceptance plan](PREORDER_IDENTITY_CORRECTION.md). Earlier preparation/authorization statements below are historical.
+
 **November 29 evening update:** local packaging, financial adapters, private hosted routes, email configuration and fresh read-only baseline checks are complete. The exact candidate, evidence, remaining hosted gates and single authorization request are in [Controlled hosted release](HOSTED_PREORDER_RELEASE.md). The plan below remains background; its preparation tasks are superseded by that report. The revised proposal is Sunday November 29, 9:30–11:30 PM MST, using one private synthetic deadline at 11 PM; the regular Wednesday 9 PM rule is unchanged. No deployment is authorized.
 
 Prepared November 28, 2026 after integrated local acceptance. **Planning only; deployment, AWS writes, Stripe test-mode calls and commercial launch remain unauthorized.** No new approval is needed to finish local packaging and adapter tests. Ask for deployment authorization only when the exact candidate and rollback are reviewable.
