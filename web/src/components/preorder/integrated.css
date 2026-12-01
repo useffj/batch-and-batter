@@ -119,6 +119,9 @@
   border: 0;
   font-size: 22px;
 }
+.integrated .bag-panel {
+  z-index: 8;
+}
 .integrated .receipt p {
   margin: 14px 0;
 }
