@@ -40,6 +40,11 @@ const headers = {
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
 };
+// Amplify's outer Basic Authentication layer can turn an application 401 into
+// a native browser challenge. Deny the expired application session without
+// challenging that separate site credential or forwarding an upstream token.
+const expiredSession = () =>
+  Response.json({ error: 'SESSION_EXPIRED' }, { status: 403, headers });
 export async function preorderRelay(
   request: Request,
   segments: string[],
@@ -78,6 +83,7 @@ export async function preorderRelay(
       request.headers.get('cookie') ?? '',
       config,
     );
+    if (session.expiresAt <= Date.now()) return expiredSession();
     let body: string | undefined;
     if (method === 'POST') {
       if (
@@ -133,6 +139,10 @@ export async function preorderRelay(
       cache: 'no-store',
       signal: AbortSignal.timeout(28000),
     });
+    if (upstream.status === 401 || session.expiresAt <= Date.now()) {
+      await upstream.body?.cancel();
+      return expiredSession();
+    }
     const bytes = new Uint8Array(await upstream.arrayBuffer());
     if (
       bytes.length > 2097152 ||
@@ -150,15 +160,15 @@ export async function preorderRelay(
       },
     });
   } catch (e) {
+    if (
+      e instanceof AdminFailure &&
+      ['UNAUTHENTICATED', 'EXPIRED'].includes(e.code)
+    )
+      return expiredSession();
     return Response.json(
       { error: e instanceof AdminFailure ? e.code : 'PREORDER_UNAVAILABLE' },
       {
-        status:
-          e instanceof AdminFailure
-            ? ['UNAUTHENTICATED', 'EXPIRED'].includes(e.code)
-              ? 401
-              : 403
-            : 503,
+        status: e instanceof AdminFailure ? 403 : 503,
         headers,
       },
     );

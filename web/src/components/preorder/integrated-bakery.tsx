@@ -353,13 +353,19 @@ function BakeryView() {
           )
             throw Error('Stored checkout recovery is unavailable.');
           setCheckout(saved);
+          setBagOpen(true);
           if (saved.order) {
             const o = await api<Order>('order', {
               menuId: saved.input.bag.menuId,
               orderId: saved.order.orderId,
               accessToken: saved.input.accessToken,
             });
-            if (alive) setCheckout({ ...saved, order: o });
+            if (alive) {
+              const recovered = { ...saved, order: o };
+              sessionStorage.setItem(checkoutKey, JSON.stringify(recovered));
+              setCheckout(recovered);
+              if (o.state === 'PAID') setBag(null);
+            }
           }
         }
         setInitialized(true);

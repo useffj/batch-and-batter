@@ -10,7 +10,7 @@ vi.mock('../admin/runtime', () => ({
     }
   },
 }));
-import { authorize } from '../admin/runtime';
+import { authorize, AdminFailure } from '../admin/runtime';
 import {
   preorderEnabled,
   preorderRelay,
@@ -138,6 +138,69 @@ it('relays capability-bearing body only to fixed API after private session autho
     }),
   );
   expect(await r.text()).not.toContain('private-access-token');
+});
+it.each(['EXPIRED', 'UNAUTHENTICATED'])(
+  'denies %s without a native Basic Auth challenge or upstream request',
+  async (code) => {
+    vi.mocked(authorize).mockRejectedValue(new AdminFailure(code));
+    const r = await preorderRelay(request('shop'), ['shop'], config);
+    expect(r.status).toBe(403);
+    expect(r.headers.has('www-authenticate')).toBe(false);
+    expect(await r.json()).toEqual({ error: 'SESSION_EXPIRED' });
+    expect(upstream).not.toHaveBeenCalled();
+  },
+);
+it('rejects a forbidden identity without treating it as an expired administrator', async () => {
+  vi.mocked(authorize).mockRejectedValue(new AdminFailure('FORBIDDEN'));
+  const r = await preorderRelay(request('shop'), ['shop'], config);
+  expect(r.status).toBe(403);
+  expect(await r.json()).toEqual({ error: 'FORBIDDEN' });
+  expect(upstream).not.toHaveBeenCalled();
+});
+it('suppresses upstream token challenges and never retries an uncertain mutation', async () => {
+  upstream.mockResolvedValue(
+    new Response('sensitive upstream response', {
+      status: 401,
+      headers: { 'WWW-Authenticate': 'Bearer' },
+    }),
+  );
+  const r = await preorderRelay(
+    request('begin', 'POST', PREORDER_ORIGIN, '{}'),
+    ['begin'],
+    config,
+  );
+  expect(r.status).toBe(403);
+  expect(r.headers.has('www-authenticate')).toBe(false);
+  expect(await r.json()).toEqual({ error: 'SESSION_EXPIRED' });
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+it('rechecks expiry before dispatch and after a potentially committed response', async () => {
+  vi.mocked(authorize).mockResolvedValue({
+    token: 'private-access-token',
+    expiresAt: Date.now() - 1,
+  });
+  expect((await preorderRelay(request('shop'), ['shop'], config)).status).toBe(
+    403,
+  );
+  expect(upstream).not.toHaveBeenCalled();
+  let time = 1000;
+  vi.spyOn(Date, 'now').mockImplementation(() => time);
+  vi.mocked(authorize).mockResolvedValue({
+    token: 'private-access-token',
+    expiresAt: 2000,
+  });
+  upstream.mockImplementation(async () => {
+    time = 2000;
+    return Response.json({ state: 'PENDING' });
+  });
+  const r = await preorderRelay(
+    request('begin', 'POST', PREORDER_ORIGIN, '{}'),
+    ['begin'],
+    config,
+  );
+  expect(await r.json()).toEqual({ error: 'SESSION_EXPIRED' });
+  expect(upstream).toHaveBeenCalledTimes(1);
+  vi.restoreAllMocks();
 });
 it('rejects oversized incoming bodies and invalid image responses', async () => {
   const r = await preorderRelay(

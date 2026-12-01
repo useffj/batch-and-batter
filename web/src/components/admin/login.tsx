@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 import { useState, type FormEvent } from 'react';
 import { adminRequest, ClientFailure } from '../../lib/admin/client';
+import { loginDestination } from '../../lib/admin/login-destination';
 const notices: Record<string, string> = {
   expired: 'Your session has expired. Please sign in again.',
   forbidden: 'This account does not have administrator access.',
@@ -13,7 +14,13 @@ const notices: Record<string, string> = {
   'local-sign-out':
     'You have signed out of this browser. Provider-wide sign-out could not be confirmed; other sessions may remain active.',
 };
-export function Login({ reason = '' }: { reason?: string }) {
+export function Login({
+  reason = '',
+  returnTo,
+}: {
+  reason?: string;
+  returnTo?: string;
+}) {
   const [challenge, setChallenge] = useState(''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -33,7 +40,7 @@ export function Login({ reason = '' }: { reason?: string }) {
         body,
       );
       if (result.authenticated === true) {
-        window.location.replace('/admin');
+        window.location.replace(loginDestination(returnTo));
         return;
       }
       setChallenge(result.challenge);

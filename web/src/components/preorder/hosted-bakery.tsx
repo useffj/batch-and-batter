@@ -9,20 +9,29 @@ import {
 import { loadStripe } from '@stripe/stripe-js';
 import { IntegratedBakery } from './integrated-bakery';
 import {
-  hostedApi,
-  hostedMediaCall,
+  createHostedClient,
   hostedImage,
 } from '../../lib/preorder/hosted-client';
 import { transferSharedImage } from '../../lib/admin/image-transfer';
 import type { BakeryRuntime } from '../../lib/preorder/runtime';
+import { preorderSignIn } from '../../lib/admin/login-destination';
 type PaymentProps = Parameters<NonNullable<BakeryRuntime['payment']>>[0] & {
   publishableKey: string;
+  api: BakeryRuntime['api'];
+  onActivity: (active: boolean) => void;
 };
-function PaymentForm({ onUpdate }: { onUpdate: () => Promise<void> }) {
+function PaymentForm({
+  onUpdate,
+  onActivity,
+}: {
+  onUpdate: () => Promise<void>;
+  onActivity: (active: boolean) => void;
+}) {
   const stripe = useStripe(),
     elements = useElements(),
     lock = useRef(false);
   const [busy, setBusy] = useState(false),
+    [submitted, setSubmitted] = useState(false),
     [message, setMessage] = useState('');
   return (
     <form
@@ -31,6 +40,8 @@ function PaymentForm({ onUpdate }: { onUpdate: () => Promise<void> }) {
         if (lock.current || !stripe || !elements) return;
         lock.current = true;
         setBusy(true);
+        setSubmitted(true);
+        onActivity(true);
         setMessage('');
         try {
           const { error } = await stripe.confirmPayment({
@@ -45,21 +56,39 @@ function PaymentForm({ onUpdate }: { onUpdate: () => Promise<void> }) {
                 : 'Payment confirmation is uncertain. Check the original payment status.',
             );
           await onUpdate();
+          if (
+            error?.type === 'card_error' ||
+            error?.type === 'validation_error'
+          ) {
+            // Only a definite card/validation failure followed by a successful
+            // original-order status check may re-enable this same payment.
+            lock.current = false;
+            setSubmitted(false);
+          }
         } catch {
           setMessage(
             'Payment confirmation is uncertain. Check the original payment status.',
           );
         } finally {
-          lock.current = false;
+          // A failed status lookup must never invite another confirmation.
+          // Reauthentication recovers this same order through the server first.
           setBusy(false);
+          onActivity(false);
         }
       }}
     >
       <PaymentElement options={{ layout: 'tabs' }} />
       <p className="fine">Stripe test mode. Use test card details only.</p>
       {message && <p role="status">{message}</p>}
-      <button className="primary" disabled={busy || !stripe || !elements}>
-        {busy ? 'Confirming payment…' : 'Pay for this test order'}
+      <button
+        className="primary"
+        disabled={busy || submitted || !stripe || !elements}
+      >
+        {busy
+          ? 'Confirming payment…'
+          : submitted
+            ? 'Check the original payment status'
+            : 'Pay for this test order'}
       </button>
     </form>
   );
@@ -70,6 +99,8 @@ function HostedPayment({
   accessToken,
   publishableKey,
   onUpdate,
+  api,
+  onActivity,
 }: PaymentProps) {
   const [secret, setSecret] = useState<string>(),
     [message, setMessage] = useState('Preparing secure payment…');
@@ -82,7 +113,7 @@ function HostedPayment({
   );
   useEffect(() => {
     let canceled = false;
-    hostedApi<{ clientSecret?: string }>('payment-action', {
+    api<{ clientSecret?: string }>('payment-action', {
       menuId,
       orderId,
       accessToken,
@@ -102,7 +133,7 @@ function HostedPayment({
     return () => {
       canceled = true;
     };
-  }, [menuId, orderId, accessToken]);
+  }, [menuId, orderId, accessToken, api]);
   if (!stripe || !secret) return <p role="status">{message}</p>;
   return (
     <Elements
@@ -120,7 +151,7 @@ function HostedPayment({
         },
       }}
     >
-      <PaymentForm onUpdate={onUpdate} />
+      <PaymentForm onUpdate={onUpdate} onActivity={onActivity} />
     </Elements>
   );
 }
@@ -133,6 +164,19 @@ export function HostedBakery({
   expiresAt: number;
   publishableKey: string;
 }) {
+  const [sessionExpired, setSessionExpired] = useState(false),
+    [paymentActive, setPaymentActive] = useState(false);
+  const client = useMemo(
+    () => createHostedClient(expiresAt, () => setSessionExpired(true)),
+    [expiresAt],
+  );
+  useEffect(() => {
+    const timer = window.setTimeout(
+      client.expire,
+      Math.max(0, expiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [client, expiresAt]);
   useEffect(() => {
     if (
       new URLSearchParams(location.search).has('payment_intent_client_secret')
@@ -141,8 +185,8 @@ export function HostedBakery({
   }, []);
   const runtime = useMemo<BakeryRuntime>(
     () => ({
-      api: hostedApi,
-      mediaCall: hostedMediaCall,
+      api: client.api,
+      mediaCall: client.mediaCall,
       imageTransfer: transferSharedImage,
       productImage: hostedImage,
       local: false,
@@ -153,10 +197,36 @@ export function HostedBakery({
           key={props.orderId}
           {...props}
           publishableKey={publishableKey}
+          api={client.api}
+          onActivity={setPaymentActive}
         />
       ),
     }),
-    [view, expiresAt, publishableKey],
+    [view, expiresAt, publishableKey, client],
   );
+  // Leave an in-progress Stripe challenge mounted. Reauthenticate only after
+  // it returns; neither timer expiry nor polling can cancel the challenge.
+  if (sessionExpired && !paymentActive)
+    return <ExpiredPreorderSession view={view} />;
   return <IntegratedBakery runtime={runtime} />;
+}
+export function ExpiredPreorderSession({
+  view,
+}: {
+  view: 'Bakery dashboard' | 'Storefront';
+}) {
+  return (
+    <main className="admin-login">
+      <section className="admin-card">
+        <p className="admin-eyebrow">Batch &amp; Batter · Private test</p>
+        <h1>Sign in to continue.</h1>
+        <p role="status">Your 15-minute administrator session has expired.</p>
+        <p>
+          Your original order is saved in this tab. After signing in, we’ll
+          check its payment status. Do not start another order or pay again.
+        </p>
+        <a href={preorderSignIn(view)}>Sign in and return</a>
+      </section>
+    </main>
+  );
 }
