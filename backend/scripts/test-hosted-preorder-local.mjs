@@ -193,7 +193,10 @@ try {
       capture: async (id, params, options) => {
         const p = intents.get(id);
         assert.equal(params.amount_to_capture, p.amount);
-        assert.equal(params.final_capture, true);
+        // Ordinary single-capture intents reject the multicapture-only option,
+        // including final_capture=true (observed in controlled TEST acceptance).
+        if (Object.hasOwn(params, 'final_capture'))
+          throw Error("The PaymentIntent doesn't support multi-capture.");
         if (!commands.has(options.idempotencyKey)) {
           captures++;
           commands.set(options.idempotencyKey, id);

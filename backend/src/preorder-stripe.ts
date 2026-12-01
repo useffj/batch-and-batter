@@ -453,7 +453,8 @@ export class PreorderStripe implements PreorderPaymentProvider {
         p.amount_received === 0 &&
         (await allowed())
       ) {
-        const params = { amount_to_capture: p.amount, final_capture: true };
+        // Single capture is Stripe's default; final_capture requires multicapture.
+        const params = { amount_to_capture: p.amount };
         await this.command(
           p,
           'capture',
